@@ -70,12 +70,19 @@ BCONT_API int bcont_cmp_cstr(const void *a, const void *b, void *ctx);
 
 /* =========================================================================
  * 1. Polymorphic Memory Resources (boost::container::pmr)
+ *    Uses the common zero-dependency `booster_alloc_t` ABI so PMR arenas
+ *    interoperate directly with sibling libraries (unordered, json, graph).
  * ========================================================================= */
-typedef struct bcont_alloc {
-    void *(*alloc_fn)(size_t bytes, void *ctx);
-    void  (*free_fn)(void *ptr, size_t bytes, void *ctx);
+#ifndef BOOSTER_ALLOC_T_DEFINED
+#define BOOSTER_ALLOC_T_DEFINED
+typedef struct booster_alloc {
+    void *(*alloc_fn)(size_t bytes, size_t align, void *ctx);
+    void  (*free_fn)(void *ptr, size_t bytes, size_t align, void *ctx);
     void *ctx;
-} bcont_alloc_t;
+} booster_alloc_t;
+#endif
+
+typedef booster_alloc_t bcont_alloc_t;
 
 BCONT_API bcont_alloc_t *bcont_default_alloc(void);
 BCONT_API bcont_alloc_t *bcont_null_alloc(void);

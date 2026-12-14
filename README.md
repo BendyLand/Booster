@@ -21,7 +21,8 @@ booster/
     ├── filesystem/  # Boost.Filesystem path engine, ops & iterators (bfs)
     ├── interprocess/# Boost.Interprocess SHM, sync, managed heap & message_queue (bipc)
     ├── process/     # Boost.Process launcher, stdio pipes, groups & pipelines (bproc)
-    └── regex/       # Boost.Regex state-machine compiler & non-recursive VM (bregex)
+    ├── regex/       # Boost.Regex state-machine compiler & non-recursive VM (bregex)
+    └── unordered/   # Boost.Unordered 16-way flat/node/concurrent maps & hash (bunord)
 ```
 
 > **Note:** `boost_refs/` is strictly read-only reference material and is ignored by Git. All C implementations live under `c/`.
@@ -36,6 +37,7 @@ booster/
 | **Filesystem** (`bfs`) | [`c/filesystem`](c/filesystem/README.md) | `c/filesystem/build/libbfs.so` | `c/filesystem/single_header/bfs.h` | Lexical v4 path manipulation & normalization (`lexically_normal`, `lexically_relative`), non-throwing filesystem operations (`weakly_canonical`, `unique_path`, recursive `copy`, `remove_all`, `equivalent`, `space`, permissions, links), and explicit-stack `directory_iterator` / `recursive_directory_iterator` with cycle protection. |
 | **Interprocess** (`bipc`) | [`c/interprocess`](c/interprocess/README.md) | `c/interprocess/build/libbipc.so` | `c/interprocess/single_header/bipc.h` | Shared memory, file mappings, `mapped_region` (unaligned & COW), `offset_ptr`, anonymous & named process-shared mutexes/condvars/semaphores/rwlocks, `file_lock`, offset-based best-fit `managed_shared_memory` / `managed_mapped_file`, and priority `message_queue`. |
 | **Process** (`bproc`) | [`c/process`](c/process/README.md) | `c/process/build/libbproc.so` | `c/process/single_header/bproc.h` | Subprocess management with `FD_CLOEXEC` synchronous exec-error propagation, `search_path`, mutable environment blocks, pipes & stdio redirection (`null`, files, `2>&1`), `wait_for`, `interrupt`/`request_exit`/`terminate`, POSIX process groups, zombie-free `spawn`, `poll()`-multiplexed `capture`, and multi-stage pipelines. |
+| **Unordered** (`bunord`) | [`c/unordered`](c/unordered/README.md) | `c/unordered/build/libbunord.so` | `c/unordered/single_header/bunord.h` | 16-way SSE2/SWAR open-addressing `unordered_flat_map`/`set`, pointer-stable `unordered_node_map`/`set`, sharded rwlock `concurrent_flat_map`/`set` with visitation API, and `Boost.Container_Hash` (`hash_bytes`, `hash_combine`, `hash_range`, scalar/string hashes). |
 
 ## Building & Testing Any Library
 

@@ -47,26 +47,48 @@ BCONT_API int bcont_cmp_cstr(const void *a, const void *b, void *ctx) {
 /* -------------------------------------------------------------------------
  * Default (new_delete) & Null Memory Resources
  * ------------------------------------------------------------------------- */
-static void *bc_default_alloc_fn(size_t bytes, void *ctx) {
+static void *bc_default_alloc_fn(size_t bytes, size_t align, void *ctx) {
     (void)ctx;
-    return malloc(bytes);
+    if (bytes == 0) bytes = 1u;
+    if (align <= 16u) {
+        return malloc(bytes);
+    }
+    /* Over-allocate with header storing raw pointer for arbitrary >16 alignment */
+    if ((align & (align - 1u)) != 0) {
+        size_t p = 16u;
+        while (p < align) p <<= 1u;
+        align = p;
+    }
+    void *raw = malloc(bytes + align + sizeof(void *));
+    if (!raw) return NULL;
+    uintptr_t start = (uintptr_t)raw + sizeof(void *);
+    uintptr_t aligned = (start + (uintptr_t)(align - 1u)) & ~(uintptr_t)(align - 1u);
+    ((void **)aligned)[-1] = raw;
+    return (void *)aligned;
 }
 
-static void bc_default_free_fn(void *ptr, size_t bytes, void *ctx) {
+static void bc_default_free_fn(void *ptr, size_t bytes, size_t align, void *ctx) {
     (void)bytes;
     (void)ctx;
-    free(ptr);
+    if (!ptr) return;
+    if (align <= 16u) {
+        free(ptr);
+    } else {
+        free(((void **)ptr)[-1]);
+    }
 }
 
-static void *bc_null_alloc_fn(size_t bytes, void *ctx) {
+static void *bc_null_alloc_fn(size_t bytes, size_t align, void *ctx) {
     (void)bytes;
+    (void)align;
     (void)ctx;
     return NULL;
 }
 
-static void bc_null_free_fn(void *ptr, size_t bytes, void *ctx) {
+static void bc_null_free_fn(void *ptr, size_t bytes, size_t align, void *ctx) {
     (void)ptr;
     (void)bytes;
+    (void)align;
     (void)ctx;
 }
 
@@ -82,53 +104,70 @@ BCONT_API bcont_alloc_t *bcont_null_alloc(void)    { return &g_null_alloc; }
 struct bcont_mono_chunk {
     struct bcont_mono_chunk *next;
     size_t                   total_alloc_bytes;
+    size_t                   alloc_align;
     size_t                   cap;
     size_t                   used;
 };
 
-static void *bc_mono_alloc_fn(size_t bytes, void *ctx) {
+static void *bc_mono_try_suballoc(unsigned char *base, size_t cap, size_t *io_used, size_t bytes, size_t align) {
+    uintptr_t cur = (uintptr_t)(base + *io_used);
+    uintptr_t aligned = (cur + (uintptr_t)(align - 1u)) & ~(uintptr_t)(align - 1u);
+    size_t pad = (size_t)(aligned - cur);
+    if (*io_used + pad + bytes > cap) return NULL;
+    *io_used += pad + bytes;
+    return (void *)aligned;
+}
+
+static void *bc_mono_alloc_fn(size_t bytes, size_t align, void *ctx) {
     bcont_monotonic_t *m = (bcont_monotonic_t *)ctx;
-    size_t aligned = bc_align_ptr(bytes > 0 ? bytes : 1u);
+    if (bytes == 0) bytes = 1u;
+    if (align < BC_DEFAULT_ALIGN) align = BC_DEFAULT_ALIGN;
+    if ((align & (align - 1u)) != 0) {
+        size_t p = BC_DEFAULT_ALIGN;
+        while (p < align) p <<= 1u;
+        align = p;
+    }
 
     /* 1. Try initial caller-supplied buffer first */
-    if (m->init_buf && m->init_used + aligned <= m->init_cap) {
-        void *p = m->init_buf + m->init_used;
-        m->init_used += aligned;
-        return p;
+    if (m->init_buf) {
+        void *p = bc_mono_try_suballoc(m->init_buf, m->init_cap, &m->init_used, bytes, align);
+        if (p) return p;
     }
 
     /* 2. Try current active chunk */
-    if (m->chunks && m->chunks->used + aligned <= m->chunks->cap) {
-        unsigned char *base = (unsigned char *)m->chunks + bc_align_ptr(sizeof(bcont_mono_chunk_t));
-        void *p = base + m->chunks->used;
-        m->chunks->used += aligned;
-        return p;
+    size_t hdr_sz = bc_align_ptr(sizeof(bcont_mono_chunk_t));
+    if (m->chunks) {
+        unsigned char *base = (unsigned char *)m->chunks + hdr_sz;
+        void *p = bc_mono_try_suballoc(base, m->chunks->cap, &m->chunks->used, bytes, align);
+        if (p) return p;
     }
 
     /* 3. Request new chunk from upstream allocator */
-    size_t hdr_sz = bc_align_ptr(sizeof(bcont_mono_chunk_t));
     size_t payload_cap = m->next_chunk_sz;
-    if (payload_cap < aligned) payload_cap = aligned;
+    if (payload_cap < bytes + align) payload_cap = bytes + align;
     size_t total = hdr_sz + payload_cap;
 
-    bcont_mono_chunk_t *ch = (bcont_mono_chunk_t *)bc_alloc(m->upstream, total);
+    bcont_mono_chunk_t *ch = (bcont_mono_chunk_t *)bc_alloc_aligned(m->upstream, total, BC_DEFAULT_ALIGN);
     if (!ch) return NULL;
     ch->next = m->chunks;
     ch->total_alloc_bytes = total;
+    ch->alloc_align = BC_DEFAULT_ALIGN;
     ch->cap = payload_cap;
-    ch->used = aligned;
+    ch->used = 0;
     m->chunks = ch;
 
     if (m->next_chunk_sz < (1u << 20)) {
         m->next_chunk_sz = payload_cap * 2u;
     }
-    return (unsigned char *)ch + hdr_sz;
+    unsigned char *base = (unsigned char *)ch + hdr_sz;
+    return bc_mono_try_suballoc(base, ch->cap, &ch->used, bytes, align);
 }
 
-static void bc_mono_free_fn(void *ptr, size_t bytes, void *ctx) {
+static void bc_mono_free_fn(void *ptr, size_t bytes, size_t align, void *ctx) {
     /* Monotonic buffer resource no-ops individual deallocations */
     (void)ptr;
     (void)bytes;
+    (void)align;
     (void)ctx;
 }
 
@@ -159,7 +198,7 @@ BCONT_API void bcont_monotonic_release(bcont_monotonic_t *m) {
     bcont_mono_chunk_t *ch = m->chunks;
     while (ch) {
         bcont_mono_chunk_t *next = ch->next;
-        bc_free(m->upstream, ch, ch->total_alloc_bytes);
+        bc_free_aligned(m->upstream, ch, ch->total_alloc_bytes, ch->alloc_align);
         ch = next;
     }
     m->chunks = NULL;
@@ -186,28 +225,30 @@ static int bc_pool_class(size_t bytes, size_t *out_class_sz) {
     return -1;
 }
 
-static void *bc_pool_alloc_fn(size_t bytes, void *ctx) {
+static void *bc_pool_alloc_fn(size_t bytes, size_t align, void *ctx) {
     bcont_pool_t *pool = (bcont_pool_t *)ctx;
+    size_t req = (bytes > align) ? bytes : align;
     size_t cls_sz = 0;
-    int idx = bc_pool_class(bytes > 0 ? bytes : 1u, &cls_sz);
+    int idx = bc_pool_class(req > 0 ? req : 1u, &cls_sz);
     if (idx < 0) {
-        return bc_alloc(pool->upstream, bytes);
+        return bc_alloc_aligned(pool->upstream, bytes, align);
     }
     if (pool->free_lists[idx]) {
         void *blk = pool->free_lists[idx];
         pool->free_lists[idx] = *(void **)blk;
         return blk;
     }
-    return bc_alloc(bcont_monotonic_alloc(&pool->arena), cls_sz);
+    return bc_alloc_aligned(bcont_monotonic_alloc(&pool->arena), cls_sz, cls_sz);
 }
 
-static void bc_pool_free_fn(void *ptr, size_t bytes, void *ctx) {
+static void bc_pool_free_fn(void *ptr, size_t bytes, size_t align, void *ctx) {
     if (!ptr) return;
     bcont_pool_t *pool = (bcont_pool_t *)ctx;
+    size_t req = (bytes > align) ? bytes : align;
     size_t cls_sz = 0;
-    int idx = bc_pool_class(bytes > 0 ? bytes : 1u, &cls_sz);
+    int idx = bc_pool_class(req > 0 ? req : 1u, &cls_sz);
     if (idx < 0) {
-        bc_free(pool->upstream, ptr, bytes);
+        bc_free_aligned(pool->upstream, ptr, bytes, align);
         return;
     }
     *(void **)ptr = pool->free_lists[idx];
