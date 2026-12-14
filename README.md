@@ -17,6 +17,7 @@ booster/
 ├── boost_refs/      # Read-only Boost upstream tree kept strictly for reference
 └── c/               # Pure C library implementations
     ├── algorithm/   # Boost.Algorithm + Boost.StringAlgorithms (balgo)
+    ├── asio/        # Boost.Asio epoll/poll reactor, timers, sockets, pool & channel (basio)
     ├── container/   # Boost.Container vectors, deque, lists, flat/RB maps & pmr (bcont)
     ├── filesystem/  # Boost.Filesystem path engine, ops & iterators (bfs)
     ├── interprocess/# Boost.Interprocess SHM, sync, managed heap & message_queue (bipc)
@@ -35,6 +36,7 @@ booster/
 |---|---|---|---|---|
 | **Regex** (`bregex`) | [`c/regex`](c/regex/README.md) | `c/regex/build/libbregex.so` | `c/regex/single_header/bregex.h` | Arena-compiled regex state machine with 256-bit startmap, non-recursive explicit-stack backtracking VM, POSIX leftmost-longest mode, streaming partial matches, Perl/Boost/Sed replacement formatting, iterators, and POSIX `regcomp`/`regexec` compatibility. |
 | **Algorithm** (`balgo`) | [`c/algorithm`](c/algorithm/README.md) | `c/algorithm/build/libbalgo.so` | `c/algorithm/single_header/balgo.h` | Pattern searchers (Boyer-Moore, Boyer-Moore-Horspool, KMP), C++11/14/17 sequence/partition/gather/permutation/scan/reduction algorithms, `clamp`, monoid `power`, `hex`/`unhex`, and Boost string algorithms. |
+| **Asio** (`basio`) | [`c/asio`](c/asio/README.md) | `c/asio/build/libbasio.so` | `c/asio/single_header/basio.h` | `epoll` + `poll` reactor `io_context`, min-heap nanosecond `steady_timer`, non-blocking TCP/UDP/Unix-domain sockets with composed `async_read_exact`/`async_write_all`, `signalfd` `signal_set`, fixed work-stealing `thread_pool`, and bounded sync/async `channel`. |
 | **Container** (`bcont`) | [`c/container`](c/container/README.md) | `c/container/build/libbcont.so` | `c/container/single_header/bcont.h` | `vector`, SBO `small_vector`, zero-heap `static_vector`, `devector`, pointer-stable `stable_vector`, SSO `string`, segmented `deque`, `list`, `slist`, `flat_map`/`flat_set`, Red-Black `map`/`set`, and `pmr` monotonic/pool allocators. |
 | **Filesystem** (`bfs`) | [`c/filesystem`](c/filesystem/README.md) | `c/filesystem/build/libbfs.so` | `c/filesystem/single_header/bfs.h` | Lexical v4 path manipulation & normalization (`lexically_normal`, `lexically_relative`), non-throwing filesystem operations (`weakly_canonical`, `unique_path`, recursive `copy`, `remove_all`, `equivalent`, `space`, permissions, links), and explicit-stack `directory_iterator` / `recursive_directory_iterator` with cycle protection. |
 | **Interprocess** (`bipc`) | [`c/interprocess`](c/interprocess/README.md) | `c/interprocess/build/libbipc.so` | `c/interprocess/single_header/bipc.h` | Shared memory, file mappings, `mapped_region` (unaligned & COW), `offset_ptr`, anonymous & named process-shared mutexes/condvars/semaphores/rwlocks, `file_lock`, offset-based best-fit `managed_shared_memory` / `managed_mapped_file`, and priority `message_queue`. |
