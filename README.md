@@ -17,6 +17,7 @@ booster/
 ├── boost_refs/      # Read-only Boost upstream tree kept strictly for reference
 └── c/               # Pure C library implementations
     ├── algorithm/   # Boost.Algorithm + Boost.StringAlgorithms (balgo)
+    ├── filesystem/  # Boost.Filesystem path engine, ops & iterators (bfs)
     └── regex/       # Boost.Regex state-machine compiler & non-recursive VM (bregex)
 ```
 
@@ -28,6 +29,7 @@ booster/
 |---|---|---|---|---|
 | **Regex** (`bregex`) | [`c/regex`](c/regex/README.md) | `c/regex/build/libbregex.so` | `c/regex/single_header/bregex.h` | Arena-compiled regex state machine with 256-bit startmap, non-recursive explicit-stack backtracking VM, POSIX leftmost-longest mode, streaming partial matches, Perl/Boost/Sed replacement formatting, iterators, and POSIX `regcomp`/`regexec` compatibility. |
 | **Algorithm** (`balgo`) | [`c/algorithm`](c/algorithm/README.md) | `c/algorithm/build/libbalgo.so` | `c/algorithm/single_header/balgo.h` | Pattern searchers (Boyer-Moore, Boyer-Moore-Horspool, KMP), C++11/14/17 sequence/partition/gather/permutation/scan/reduction algorithms, `clamp`, monoid `power`, `hex`/`unhex`, and Boost string algorithms. |
+| **Filesystem** (`bfs`) | [`c/filesystem`](c/filesystem/README.md) | `c/filesystem/build/libbfs.so` | `c/filesystem/single_header/bfs.h` | Lexical v4 path manipulation & normalization (`lexically_normal`, `lexically_relative`), non-throwing filesystem operations (`weakly_canonical`, `unique_path`, recursive `copy`, `remove_all`, `equivalent`, `space`, permissions, links), and explicit-stack `directory_iterator` / `recursive_directory_iterator` with cycle protection. |
 
 ## Building & Testing Any Library
 
