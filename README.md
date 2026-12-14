@@ -1,0 +1,43 @@
+# Booster
+
+Pure ISO C11 ports of selected [Boost C++ Libraries](https://www.boost.org/), focused on preserving Boost's core algorithms, architecture, and feature parity while eliminating C++ template bloat and build complexity.
+
+## Goals
+
+- **Architectural & Feature Parity**: Study the underlying approach of each target Boost library and recreate as much of its functionality as practical using strictly standard C11.
+- **Simple Dual Distribution**: Every ported library under `c/<library>/` ships in two straightforward forms:
+  1. **Single-Header-Only** (`single_header/<name>.h`) — drop-in header supporting `#define <PREFIX>_HEADER_ONLY` (single TU) or `#define <PREFIX>_IMPLEMENTATION` (`stb`-style multi-TU).
+  2. **Single Linkable Shared Library** (`build/lib<name>.so` + `include/<name>.h`) — one clean `.so` artifact with hidden internal symbols and zero extra object/archive clutter.
+- **Zero External Dependencies**: Standard C11 libc only (`-std=c11 -Wall -Wextra -Wpedantic -Werror`).
+
+## Repository Layout
+
+```text
+booster/
+├── boost_refs/      # Read-only Boost upstream tree kept strictly for reference
+└── c/               # Pure C library implementations
+    ├── algorithm/   # Boost.Algorithm + Boost.StringAlgorithms (balgo)
+    └── regex/       # Boost.Regex state-machine compiler & non-recursive VM (bregex)
+```
+
+> **Note:** `boost_refs/` is strictly read-only reference material and is ignored by Git. All C implementations live under `c/`.
+
+## Implemented Libraries
+
+| Library | Path | Shared Library | Single Header | Description |
+|---|---|---|---|---|
+| **Regex** (`bregex`) | [`c/regex`](c/regex/README.md) | `c/regex/build/libbregex.so` | `c/regex/single_header/bregex.h` | Arena-compiled regex state machine with 256-bit startmap, non-recursive explicit-stack backtracking VM, POSIX leftmost-longest mode, streaming partial matches, Perl/Boost/Sed replacement formatting, iterators, and POSIX `regcomp`/`regexec` compatibility. |
+| **Algorithm** (`balgo`) | [`c/algorithm`](c/algorithm/README.md) | `c/algorithm/build/libbalgo.so` | `c/algorithm/single_header/balgo.h` | Pattern searchers (Boyer-Moore, Boyer-Moore-Horspool, KMP), C++11/14/17 sequence/partition/gather/permutation/scan/reduction algorithms, `clamp`, monoid `power`, `hex`/`unhex`, and Boost string algorithms. |
+
+## Building & Testing Any Library
+
+Each library under `c/` is self-contained and follows the same commands:
+
+```bash
+cd c/<library>
+make          # Builds build/lib<name>.so and updates single_header/<name>.h
+make test     # Runs the test suite against both the shared library and single header
+make clean    # Removes build/
+```
+
+CMake is also supported in each library directory (`cmake -B build_cmake && cmake --build build_cmake`).
