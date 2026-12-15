@@ -1,3 +1,4 @@
 boost*
+!c/dist/include/booster.h
 plan.txt
 

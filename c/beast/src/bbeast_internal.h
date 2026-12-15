@@ -67,7 +67,7 @@ static inline bool bb_header_has_token(const char *val, size_t val_len, const ch
     return false;
 }
 
-BBEAST_INTERNAL bool bb_push_header_list(
+BBEAST_INTERNAL bool bbeast_priv_push_header_list(
     bbeast_alloc_t   *a,
     bbeast_header_t **list,
     size_t           *cnt,
@@ -77,6 +77,6 @@ BBEAST_INTERNAL bool bb_push_header_list(
     const char       *val,
     size_t            val_len);
 
-BBEAST_INTERNAL bool bb_validate_utf8(const uint8_t *data, size_t len);
+BBEAST_INTERNAL bool bbeast_priv_validate_utf8(const uint8_t *data, size_t len);
 
 #endif /* BBEAST_INTERNAL_H_INCLUDED */

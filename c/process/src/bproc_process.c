@@ -976,7 +976,7 @@ static bool bp_capture_common(
 
         if (idx_in >= 0 && (pfds[idx_in].revents & (POLLOUT | POLLERR | POLLHUP))) {
             size_t rem = stdin_len - in_sent;
-            ssize_t w = bp_write_nosigpipe(p_in.write_fd, (const uint8_t *)stdin_data + in_sent, rem);
+            ssize_t w = bproc_priv_write_nosigpipe(p_in.write_fd, (const uint8_t *)stdin_data + in_sent, rem);
             if (w > 0) {
                 in_sent += (size_t)w;
                 if (in_sent >= stdin_len) {

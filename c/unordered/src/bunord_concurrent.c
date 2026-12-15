@@ -400,18 +400,18 @@ BUNORD_API size_t bunord_cflat_map_erase_if(
         bu_rwlock_wrlock(&sh->rwlock);
         bunord_flat_map_t *m = &sh->table;
         if (m->ctrl && m->size > 0) {
-            size_t cap = m->num_groups * BU_GROUP_WIDTH;
+            size_t cap = m->num_groups * BUNORD_PRIV_GROUP_WIDTH;
             for (size_t i = 0; i < cap; ++i) {
                 if (!bu_ctrl_is_occupied(m->ctrl[i])) continue;
                 unsigned char *slot = m->slots + i * m->slot_stride;
                 const void *vptr = (m->val_size > 0) ? (const void *)(slot + m->val_offset) : (const void *)slot;
                 if (pred(slot, vptr, user_ctx)) {
-                    size_t g = i / BU_GROUP_WIDTH;
-                    if (bu_group_match_empty(m->ctrl + g * BU_GROUP_WIDTH) != 0) {
-                        m->ctrl[i] = BU_CTRL_EMPTY;
+                    size_t g = i / BUNORD_PRIV_GROUP_WIDTH;
+                    if (bu_group_match_empty(m->ctrl + g * BUNORD_PRIV_GROUP_WIDTH) != 0) {
+                        m->ctrl[i] = BUNORD_PRIV_CTRL_EMPTY;
                         m->growth_left++;
                     } else {
-                        m->ctrl[i] = BU_CTRL_DELETED;
+                        m->ctrl[i] = BUNORD_PRIV_CTRL_DELETED;
                     }
                     m->size--;
                     erased++;

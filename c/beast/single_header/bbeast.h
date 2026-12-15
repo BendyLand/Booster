@@ -498,7 +498,7 @@ static inline bool bb_header_has_token(const char *val, size_t val_len, const ch
     return false;
 }
 
-BBEAST_INTERNAL bool bb_push_header_list(
+BBEAST_INTERNAL bool bbeast_priv_push_header_list(
     bbeast_alloc_t   *a,
     bbeast_header_t **list,
     size_t           *cnt,
@@ -508,7 +508,7 @@ BBEAST_INTERNAL bool bb_push_header_list(
     const char       *val,
     size_t            val_len);
 
-BBEAST_INTERNAL bool bb_validate_utf8(const uint8_t *data, size_t len);
+BBEAST_INTERNAL bool bbeast_priv_validate_utf8(const uint8_t *data, size_t len);
 
 #endif /* BBEAST_INTERNAL_H_INCLUDED */
 /* --- End bbeast_internal.h --- */
@@ -618,7 +618,7 @@ static void bb_free_headers(bbeast_alloc_t *a, bbeast_header_t **list, size_t *c
     *cap = 0;
 }
 
-BBEAST_INTERNAL bool bb_push_header_list(
+BBEAST_INTERNAL bool bbeast_priv_push_header_list(
     bbeast_alloc_t   *a,
     bbeast_header_t **list,
     size_t           *cnt,
@@ -809,7 +809,7 @@ BBEAST_API bool bbeast_http_add_header_n(
     size_t             value_len)
 {
     if (!msg || !name || name_len == 0 || (!value && value_len > 0)) return false;
-    return bb_push_header_list(bb_resolve_alloc(msg->alloc), &msg->headers,
+    return bbeast_priv_push_header_list(bb_resolve_alloc(msg->alloc), &msg->headers,
                                &msg->header_count, &msg->header_cap,
                                name, name_len, value ? value : "", value_len);
 }
@@ -1206,7 +1206,7 @@ static bbeast_err_t bb_parse_header_field(
         if ((uc < 0x20u && uc != '\t') || uc == 0x7Fu) return BBEAST_ERR_BAD_HEADER;
     }
 
-    if (!bb_push_header_list(a, list, cnt, cap, line, nlen, line + vs, ve - vs)) {
+    if (!bbeast_priv_push_header_list(a, list, cnt, cap, line, nlen, line + vs, ve - vs)) {
         return BBEAST_ERR_OOM;
     }
     return BBEAST_OK;
@@ -1603,7 +1603,7 @@ BBEAST_API bool bbeast_http_parser_release(bbeast_http_parser_t *p, bbeast_http_
 /* -------------------------------------------------------------------------
  * Strict UTF-8 Validator (for RFC 6455 TEXT payloads & CLOSE reason strings)
  * ------------------------------------------------------------------------- */
-BBEAST_INTERNAL bool bb_validate_utf8(const uint8_t *data, size_t len) {
+BBEAST_INTERNAL bool bbeast_priv_validate_utf8(const uint8_t *data, size_t len) {
     size_t i = 0;
     while (i < len) {
         uint8_t b0 = data[i];
@@ -1947,7 +1947,7 @@ BBEAST_API bbeast_err_t bbeast_ws_encode_close(
     if (!bb_ws_is_valid_close_code(close_code)) return BBEAST_ERR_WS_BAD_CLOSE_CODE;
     size_t rlen = reason_utf8 ? strlen(reason_utf8) : 0;
     if (2u + rlen > 125u) return BBEAST_ERR_WS_CONTROL_TOO_LARGE;
-    if (rlen > 0 && !bb_validate_utf8((const uint8_t *)reason_utf8, rlen)) {
+    if (rlen > 0 && !bbeast_priv_validate_utf8((const uint8_t *)reason_utf8, rlen)) {
         return BBEAST_ERR_WS_INVALID_UTF8;
     }
 
@@ -2072,7 +2072,7 @@ static bbeast_err_t bb_ws_emit_completed_frame(
                 if (!bb_ws_is_valid_close_code(close_code)) {
                     return BBEAST_ERR_WS_BAD_CLOSE_CODE;
                 }
-                if (dec->ctrl_len > 2u && !bb_validate_utf8(dec->ctrl_buf + 2u, dec->ctrl_len - 2u)) {
+                if (dec->ctrl_len > 2u && !bbeast_priv_validate_utf8(dec->ctrl_buf + 2u, dec->ctrl_len - 2u)) {
                     return BBEAST_ERR_WS_INVALID_UTF8;
                 }
             }
@@ -2096,7 +2096,7 @@ static bbeast_err_t bb_ws_emit_completed_frame(
     if (dec->msg_buf) dec->msg_buf[dec->msg_len] = '\0';
 
     if (final_op == BBEAST_WS_TEXT && dec->msg_len > 0) {
-        if (!bb_validate_utf8(dec->msg_buf, dec->msg_len)) {
+        if (!bbeast_priv_validate_utf8(dec->msg_buf, dec->msg_len)) {
             return BBEAST_ERR_WS_INVALID_UTF8;
         }
     }

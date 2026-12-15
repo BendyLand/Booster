@@ -31,23 +31,23 @@
 #  endif
 #endif
 
-#define BR_NO_STATE   UINT32_MAX
-#define BR_REP_INF    UINT32_MAX
+#define BREGEX_PRIV_NO_STATE   UINT32_MAX
+#define BREGEX_PRIV_REP_INF    UINT32_MAX
 
 /* Special negative group_id markers on BR_STATE_STARTMARK / BR_STATE_ENDMARK
  * (directly modeled on Boost.Regex re_brace::index conventions) */
-#define BR_MARK_NONCAP         0
-#define BR_MARK_POS_LOOKAHEAD (-1)
-#define BR_MARK_NEG_LOOKAHEAD (-2)
-#define BR_MARK_ATOMIC        (-3)
-#define BR_MARK_POS_LOOKBEHIND (-4)
-#define BR_MARK_NEG_LOOKBEHIND (-5)
+#define BREGEX_PRIV_MARK_NONCAP         0
+#define BREGEX_PRIV_MARK_POS_LOOKAHEAD (-1)
+#define BREGEX_PRIV_MARK_NEG_LOOKAHEAD (-2)
+#define BREGEX_PRIV_MARK_ATOMIC        (-3)
+#define BREGEX_PRIV_MARK_POS_LOOKBEHIND (-4)
+#define BREGEX_PRIV_MARK_NEG_LOOKBEHIND (-5)
 
 /* Inline active modifier bitmask stored per state */
-#define BR_MOD_ICASE  (1u << 0)
-#define BR_MOD_NO_M   (1u << 1)  /* ^ and $ only match buffer start/end */
-#define BR_MOD_S      (1u << 2)  /* . matches '\n'                      */
-#define BR_MOD_X      (1u << 3)  /* Free-spacing / comments (parser)    */
+#define BREGEX_PRIV_MOD_ICASE  (1u << 0)
+#define BREGEX_PRIV_MOD_NO_M   (1u << 1)  /* ^ and $ only match buffer start/end */
+#define BREGEX_PRIV_MOD_S      (1u << 2)  /* . matches '\n'                      */
+#define BREGEX_PRIV_MOD_X      (1u << 3)  /* Free-spacing / comments (parser)    */
 
 /* State opcodes (mirrors boost::re_detail::syntax_element_type) */
 typedef enum bregex_state_type {
@@ -111,7 +111,7 @@ typedef struct bregex_state {
         struct {
             uint32_t rep_id;      /* Repeater slot index 0..num_reps-1           */
             uint32_t min;         /* Minimum count                               */
-            uint32_t max;         /* Maximum count (or BR_REP_INF)               */
+            uint32_t max;         /* Maximum count (or BREGEX_PRIV_REP_INF)               */
             uint32_t body_start;  /* First state of quantified body              */
             uint32_t exit_state;  /* State after repetition completes            */
             uint32_t group_min;   /* First nested capture group_id (or 0)        */
@@ -225,11 +225,11 @@ static inline void br_set_bit_icase(uint8_t map[32], unsigned char c, bool icase
     }
 }
 
-BREGEX_INTERNAL void  br_strbuf_init(bregex_strbuf_t *sb);
-BREGEX_INTERNAL void  br_strbuf_push(bregex_strbuf_t *sb, char c);
-BREGEX_INTERNAL void  br_strbuf_append(bregex_strbuf_t *sb, const char *s, size_t n);
-BREGEX_INTERNAL char *br_strbuf_detach(bregex_strbuf_t *sb, size_t *out_len);
-BREGEX_INTERNAL void  br_strbuf_free(bregex_strbuf_t *sb);
+BREGEX_INTERNAL void  bregex_priv_strbuf_init(bregex_strbuf_t *sb);
+BREGEX_INTERNAL void  bregex_priv_strbuf_push(bregex_strbuf_t *sb, char c);
+BREGEX_INTERNAL void  bregex_priv_strbuf_append(bregex_strbuf_t *sb, const char *s, size_t n);
+BREGEX_INTERNAL char *bregex_priv_strbuf_detach(bregex_strbuf_t *sb, size_t *out_len);
+BREGEX_INTERNAL void  bregex_priv_strbuf_free(bregex_strbuf_t *sb);
 
 BREGEX_INTERNAL bool bregex_results_prepare(
     bregex_match_results_t *m,

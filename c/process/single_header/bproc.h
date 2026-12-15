@@ -418,7 +418,7 @@ static inline bool bp_set_nonblock(int fd, bool enable) {
 }
 
 /* Safe write avoiding fatal SIGPIPE on broken pipe without altering global sigaction */
-BPROC_INTERNAL ssize_t bp_write_nosigpipe(int fd, const void *buf, size_t len);
+BPROC_INTERNAL ssize_t bproc_priv_write_nosigpipe(int fd, const void *buf, size_t len);
 
 #endif /* BPROC_INTERNAL_H_INCLUDED */
 /* --- End bproc_internal.h --- */
@@ -676,7 +676,7 @@ BPROC_API void bproc_env_free(bproc_env_t *env) {
  */
 
 
-BPROC_INTERNAL ssize_t bp_write_nosigpipe(int fd, const void *buf, size_t len) {
+BPROC_INTERNAL ssize_t bproc_priv_write_nosigpipe(int fd, const void *buf, size_t len) {
     sigset_t pipe_set, old_set, pending_before;
     sigemptyset(&pipe_set);
     sigaddset(&pipe_set, SIGPIPE);
@@ -820,7 +820,7 @@ BPROC_API bool bproc_pipe_write(bproc_pipe_t *p, const void *buf, size_t count, 
         bp_set_err(out_err, EINVAL);
         return false;
     }
-    ssize_t w = bp_write_nosigpipe(p->write_fd, buf, count);
+    ssize_t w = bproc_priv_write_nosigpipe(p->write_fd, buf, count);
     if (w < 0) {
         bp_set_err(out_err, errno);
         return false;
@@ -1902,7 +1902,7 @@ static bool bp_capture_common(
 
         if (idx_in >= 0 && (pfds[idx_in].revents & (POLLOUT | POLLERR | POLLHUP))) {
             size_t rem = stdin_len - in_sent;
-            ssize_t w = bp_write_nosigpipe(p_in.write_fd, (const uint8_t *)stdin_data + in_sent, rem);
+            ssize_t w = bproc_priv_write_nosigpipe(p_in.write_fd, (const uint8_t *)stdin_data + in_sent, rem);
             if (w > 0) {
                 in_sent += (size_t)w;
                 if (in_sent >= stdin_len) {

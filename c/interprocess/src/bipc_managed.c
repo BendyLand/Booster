@@ -9,13 +9,13 @@
 
 #include "bipc_internal.h"
 
-#define BI_SEG_MAGIC   0x4249504353454731ULL /* "BIPCSEG1" */
-#define BI_BLK_MAGIC   0x424C4B21u           /* "BLK!"     */
-#define BI_ALIGN       16u
-#define BI_MIN_SEG_SZ  4096u
+#define BIPC_PRIV_SEG_MAGIC   0x4249504353454731ULL /* "BIPCSEG1" */
+#define BIPC_PRIV_BLK_MAGIC   0x424C4B21u           /* "BLK!"     */
+#define BIPC_PRIV_ALIGN       16u
+#define BIPC_PRIV_MIN_SEG_SZ  4096u
 
 static inline size_t bi_align16(size_t n) {
-    return (n + (BI_ALIGN - 1u)) & ~(size_t)(BI_ALIGN - 1u);
+    return (n + (BIPC_PRIV_ALIGN - 1u)) & ~(size_t)(BIPC_PRIV_ALIGN - 1u);
 }
 
 typedef struct bi_seg_hdr {
@@ -47,9 +47,9 @@ typedef struct bi_named_rec {
     size_t count;
 } bi_named_rec_t;
 
-#define BI_SEG_HDR_SIZE bi_align16(sizeof(bi_seg_hdr_t))
-#define BI_BLK_HDR_SIZE bi_align16(sizeof(bi_blk_hdr_t))
-#define BI_MIN_SPLIT    (BI_BLK_HDR_SIZE + BI_ALIGN)
+#define BIPC_PRIV_SEG_HDR_SIZE bi_align16(sizeof(bi_seg_hdr_t))
+#define BIPC_PRIV_BLK_HDR_SIZE bi_align16(sizeof(bi_blk_hdr_t))
+#define BIPC_PRIV_MIN_SPLIT    (BIPC_PRIV_BLK_HDR_SIZE + BIPC_PRIV_ALIGN)
 
 static inline bi_seg_hdr_t *bi_seg_hdr(const bipc_managed_segment_t *seg) {
     if (!seg || !seg->region.user_addr) return NULL;
@@ -70,16 +70,16 @@ static inline bi_blk_hdr_t *bi_blk_at(bi_seg_hdr_t *hdr, size_t off) {
 static size_t bi_raw_alloc_locked(bi_seg_hdr_t *hdr, size_t payload_bytes) {
     if (payload_bytes == 0) payload_bytes = 1u;
     size_t aligned_payload = bi_align16(payload_bytes);
-    if (aligned_payload > SIZE_MAX - BI_BLK_HDR_SIZE) return 0;
-    size_t need = BI_BLK_HDR_SIZE + aligned_payload;
+    if (aligned_payload > SIZE_MAX - BIPC_PRIV_BLK_HDR_SIZE) return 0;
+    size_t need = BIPC_PRIV_BLK_HDR_SIZE + aligned_payload;
 
     size_t best_off = 0;
     size_t best_sz  = SIZE_MAX;
 
     size_t off = hdr->first_block_off;
-    while (off >= hdr->first_block_off && off + BI_BLK_HDR_SIZE <= hdr->total_size) {
+    while (off >= hdr->first_block_off && off + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
         bi_blk_hdr_t *blk = bi_blk_at(hdr, off);
-        if (blk->magic != BI_BLK_MAGIC || blk->total_bytes < BI_BLK_HDR_SIZE) {
+        if (blk->magic != BIPC_PRIV_BLK_MAGIC || blk->total_bytes < BIPC_PRIV_BLK_HDR_SIZE) {
             return 0; /* Corrupted heap */
         }
         if (blk->is_free && blk->total_bytes >= need) {
@@ -95,7 +95,7 @@ static size_t bi_raw_alloc_locked(bi_seg_hdr_t *hdr, size_t payload_bytes) {
     if (best_off == 0) return 0;
 
     bi_blk_hdr_t *chosen = bi_blk_at(hdr, best_off);
-    if (chosen->total_bytes >= need + BI_MIN_SPLIT) {
+    if (chosen->total_bytes >= need + BIPC_PRIV_MIN_SPLIT) {
         size_t rem_off = best_off + need;
         size_t rem_sz  = chosen->total_bytes - need;
 
@@ -103,13 +103,13 @@ static size_t bi_raw_alloc_locked(bi_seg_hdr_t *hdr, size_t payload_bytes) {
         rem->total_bytes = rem_sz;
         rem->prev_off    = best_off;
         rem->is_free     = 1u;
-        rem->magic       = BI_BLK_MAGIC;
+        rem->magic       = BIPC_PRIV_BLK_MAGIC;
         rem->pad_align   = 0;
 
         chosen->total_bytes = need;
 
         size_t after_off = rem_off + rem_sz;
-        if (after_off + BI_BLK_HDR_SIZE <= hdr->total_size) {
+        if (after_off + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
             bi_blk_at(hdr, after_off)->prev_off = rem_off;
         } else {
             hdr->last_block_off = rem_off;
@@ -117,30 +117,30 @@ static size_t bi_raw_alloc_locked(bi_seg_hdr_t *hdr, size_t payload_bytes) {
     }
 
     chosen->is_free = 0;
-    return best_off + BI_BLK_HDR_SIZE;
+    return best_off + BIPC_PRIV_BLK_HDR_SIZE;
 }
 
 static bool bi_raw_free_locked(bi_seg_hdr_t *hdr, size_t payload_off) {
-    if (payload_off < hdr->first_block_off + BI_BLK_HDR_SIZE ||
+    if (payload_off < hdr->first_block_off + BIPC_PRIV_BLK_HDR_SIZE ||
         payload_off > hdr->total_size) {
         return false;
     }
-    size_t blk_off = payload_off - BI_BLK_HDR_SIZE;
+    size_t blk_off = payload_off - BIPC_PRIV_BLK_HDR_SIZE;
     bi_blk_hdr_t *blk = bi_blk_at(hdr, blk_off);
-    if (blk->magic != BI_BLK_MAGIC || blk->is_free) {
+    if (blk->magic != BIPC_PRIV_BLK_MAGIC || blk->is_free) {
         return false;
     }
     blk->is_free = 1u;
 
     /* Coalesce with physical right neighbor if free */
     size_t right_off = blk_off + blk->total_bytes;
-    if (right_off + BI_BLK_HDR_SIZE <= hdr->total_size) {
+    if (right_off + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
         bi_blk_hdr_t *right = bi_blk_at(hdr, right_off);
-        if (right->magic == BI_BLK_MAGIC && right->is_free) {
+        if (right->magic == BIPC_PRIV_BLK_MAGIC && right->is_free) {
             right->magic = 0;
             blk->total_bytes += right->total_bytes;
             size_t after_right = blk_off + blk->total_bytes;
-            if (after_right + BI_BLK_HDR_SIZE <= hdr->total_size) {
+            if (after_right + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
                 bi_blk_at(hdr, after_right)->prev_off = blk_off;
             } else {
                 hdr->last_block_off = blk_off;
@@ -152,11 +152,11 @@ static bool bi_raw_free_locked(bi_seg_hdr_t *hdr, size_t payload_off) {
     if (blk_off != hdr->first_block_off) {
         size_t left_off = blk->prev_off;
         bi_blk_hdr_t *left = bi_blk_at(hdr, left_off);
-        if (left->magic == BI_BLK_MAGIC && left->is_free) {
+        if (left->magic == BIPC_PRIV_BLK_MAGIC && left->is_free) {
             blk->magic = 0;
             left->total_bytes += blk->total_bytes;
             size_t after_blk = left_off + left->total_bytes;
-            if (after_blk + BI_BLK_HDR_SIZE <= hdr->total_size) {
+            if (after_blk + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
                 bi_blk_at(hdr, after_blk)->prev_off = left_off;
             } else {
                 hdr->last_block_off = left_off;
@@ -167,35 +167,35 @@ static bool bi_raw_free_locked(bi_seg_hdr_t *hdr, size_t payload_off) {
 }
 
 static bool bi_init_fresh_segment(bi_seg_hdr_t *hdr, size_t total_size, int *out_err) {
-    memset(hdr, 0, BI_SEG_HDR_SIZE);
-    hdr->magic = BI_SEG_MAGIC;
+    memset(hdr, 0, BIPC_PRIV_SEG_HDR_SIZE);
+    hdr->magic = BIPC_PRIV_SEG_MAGIC;
     hdr->total_size = total_size;
-    hdr->first_block_off = BI_SEG_HDR_SIZE;
-    hdr->last_block_off  = BI_SEG_HDR_SIZE;
+    hdr->first_block_off = BIPC_PRIV_SEG_HDR_SIZE;
+    hdr->last_block_off  = BIPC_PRIV_SEG_HDR_SIZE;
     hdr->named_head_off  = 0;
     hdr->num_named       = 0;
     hdr->active_allocs   = 0;
 
     if (!bipc_mutex_init(&hdr->lock, out_err)) {
-        bi_atomic_store_u32(&hdr->init_state, BI_INIT_FAILED);
+        bi_atomic_store_u32(&hdr->init_state, BIPC_PRIV_INIT_FAILED);
         return false;
     }
 
     bi_blk_hdr_t *first = bi_blk_at(hdr, hdr->first_block_off);
-    first->total_bytes = total_size - BI_SEG_HDR_SIZE;
+    first->total_bytes = total_size - BIPC_PRIV_SEG_HDR_SIZE;
     first->prev_off    = 0;
     first->is_free     = 1u;
-    first->magic       = BI_BLK_MAGIC;
+    first->magic       = BIPC_PRIV_BLK_MAGIC;
     first->pad_align   = 0;
 
-    bi_atomic_store_u32(&hdr->init_state, BI_INIT_DONE);
+    bi_atomic_store_u32(&hdr->init_state, BIPC_PRIV_INIT_DONE);
     return true;
 }
 
 static void bi_extend_segment_locked(bi_seg_hdr_t *hdr, size_t new_total_size) {
     size_t old_total = hdr->total_size;
     size_t extra = new_total_size - old_total;
-    if (extra < BI_MIN_SPLIT) return;
+    if (extra < BIPC_PRIV_MIN_SPLIT) return;
 
     bi_blk_hdr_t *last = bi_blk_at(hdr, hdr->last_block_off);
     hdr->total_size = new_total_size;
@@ -207,7 +207,7 @@ static void bi_extend_segment_locked(bi_seg_hdr_t *hdr, size_t new_total_size) {
         nb->total_bytes = extra;
         nb->prev_off    = hdr->last_block_off;
         nb->is_free     = 1u;
-        nb->magic       = BI_BLK_MAGIC;
+        nb->magic       = BIPC_PRIV_BLK_MAGIC;
         nb->pad_align   = 0;
         hdr->last_block_off = new_blk_off;
     }
@@ -233,9 +233,9 @@ BIPC_API bool bipc_managed_shm_open(
     bipc_mapped_region_init(&seg->region);
     seg->is_file_backed = false;
 
-    size_t aligned_sz = bi_align16(size < BI_MIN_SEG_SZ ? BI_MIN_SEG_SZ : size);
+    size_t aligned_sz = bi_align16(size < BIPC_PRIV_MIN_SEG_SZ ? BIPC_PRIV_MIN_SEG_SZ : size);
     bool created = false;
-    if (!bi_open_or_create_shm_block(&seg->shm, &seg->region, mode, "/", name,
+    if (!bipc_priv_open_or_create_shm_block(&seg->shm, &seg->region, mode, "/", name,
                                      aligned_sz, &created, out_err)) {
         return false;
     }
@@ -250,7 +250,7 @@ BIPC_API bool bipc_managed_shm_open(
         return true;
     }
 
-    if (!bi_wait_for_init(&hdr->init_state, out_err) || hdr->magic != BI_SEG_MAGIC) {
+    if (!bipc_priv_wait_for_init(&hdr->init_state, out_err) || hdr->magic != BIPC_PRIV_SEG_MAGIC) {
         if (out_err && *out_err == 0) *out_err = EINVAL;
         bipc_managed_close(seg);
         return false;
@@ -275,7 +275,7 @@ BIPC_API bool bipc_managed_file_open(
     bipc_mapped_region_init(&seg->region);
     seg->is_file_backed = true;
 
-    size_t aligned_sz = bi_align16(size < BI_MIN_SEG_SZ ? BI_MIN_SEG_SZ : size);
+    size_t aligned_sz = bi_align16(size < BIPC_PRIV_MIN_SEG_SZ ? BIPC_PRIV_MIN_SEG_SZ : size);
     bool created = false;
     int fd = -1;
 
@@ -340,7 +340,7 @@ BIPC_API bool bipc_managed_file_open(
         return true;
     }
 
-    if (!bi_wait_for_init(&hdr->init_state, out_err) || hdr->magic != BI_SEG_MAGIC) {
+    if (!bipc_priv_wait_for_init(&hdr->init_state, out_err) || hdr->magic != BIPC_PRIV_SEG_MAGIC) {
         if (out_err && *out_err == 0) *out_err = EINVAL;
         bipc_managed_close(seg);
         return false;
@@ -360,7 +360,7 @@ BIPC_API bool bipc_managed_shm_grow(const char *name, size_t extra_bytes, int *o
         bi_set_err(out_err, EINVAL);
         return false;
     }
-    size_t add = bi_align16(extra_bytes < BI_MIN_SPLIT ? BI_MIN_SPLIT : extra_bytes);
+    size_t add = bi_align16(extra_bytes < BIPC_PRIV_MIN_SPLIT ? BIPC_PRIV_MIN_SPLIT : extra_bytes);
     bipc_shm_t shm;
     if (!bipc_shm_open(&shm, BIPC_OPEN_ONLY, name, BIPC_READ_WRITE, out_err)) {
         return false;
@@ -377,7 +377,7 @@ BIPC_API bool bipc_managed_shm_grow(const char *name, size_t extra_bytes, int *o
         return false;
     }
     bi_seg_hdr_t *hdr = (bi_seg_hdr_t *)bipc_mapped_region_addr(&reg);
-    if (hdr->magic == BI_SEG_MAGIC && bipc_mutex_lock(&hdr->lock, out_err)) {
+    if (hdr->magic == BIPC_PRIV_SEG_MAGIC && bipc_mutex_lock(&hdr->lock, out_err)) {
         bi_extend_segment_locked(hdr, old_sz + add);
         (void)bipc_mutex_unlock(&hdr->lock, NULL);
     }
@@ -392,7 +392,7 @@ BIPC_API bool bipc_managed_file_grow(const char *file_path, size_t extra_bytes, 
         bi_set_err(out_err, EINVAL);
         return false;
     }
-    size_t add = bi_align16(extra_bytes < BI_MIN_SPLIT ? BI_MIN_SPLIT : extra_bytes);
+    size_t add = bi_align16(extra_bytes < BIPC_PRIV_MIN_SPLIT ? BIPC_PRIV_MIN_SPLIT : extra_bytes);
     int fd = open(file_path, O_RDWR);
     if (fd < 0) {
         bi_set_err(out_err, errno);
@@ -439,11 +439,11 @@ BIPC_API size_t bipc_managed_get_free_memory(bipc_managed_segment_t *seg) {
 
     size_t free_bytes = 0;
     size_t off = hdr->first_block_off;
-    while (off + BI_BLK_HDR_SIZE <= hdr->total_size) {
+    while (off + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
         bi_blk_hdr_t *blk = bi_blk_at(hdr, off);
-        if (blk->magic != BI_BLK_MAGIC) break;
-        if (blk->is_free && blk->total_bytes > BI_BLK_HDR_SIZE) {
-            free_bytes += (blk->total_bytes - BI_BLK_HDR_SIZE);
+        if (blk->magic != BIPC_PRIV_BLK_MAGIC) break;
+        if (blk->is_free && blk->total_bytes > BIPC_PRIV_BLK_HDR_SIZE) {
+            free_bytes += (blk->total_bytes - BIPC_PRIV_BLK_HDR_SIZE);
         }
         off += blk->total_bytes;
     }
@@ -461,7 +461,7 @@ BIPC_API bool bipc_managed_all_memory_deallocated(bipc_managed_segment_t *seg) {
 
 BIPC_API bool bipc_managed_check_sanity(bipc_managed_segment_t *seg) {
     bi_seg_hdr_t *hdr = bi_seg_hdr(seg);
-    if (!hdr || hdr->magic != BI_SEG_MAGIC) return false;
+    if (!hdr || hdr->magic != BIPC_PRIV_SEG_MAGIC) return false;
     if (!bipc_mutex_lock(&hdr->lock, NULL)) return false;
 
     bool sane = true;
@@ -470,9 +470,9 @@ BIPC_API bool bipc_managed_check_sanity(bipc_managed_segment_t *seg) {
     size_t last_seen = 0;
 
     while (off < hdr->total_size) {
-        if (off + BI_BLK_HDR_SIZE > hdr->total_size) { sane = false; break; }
+        if (off + BIPC_PRIV_BLK_HDR_SIZE > hdr->total_size) { sane = false; break; }
         bi_blk_hdr_t *blk = bi_blk_at(hdr, off);
-        if (blk->magic != BI_BLK_MAGIC || blk->total_bytes < BI_BLK_HDR_SIZE) { sane = false; break; }
+        if (blk->magic != BIPC_PRIV_BLK_MAGIC || blk->total_bytes < BIPC_PRIV_BLK_HDR_SIZE) { sane = false; break; }
         if (off != hdr->first_block_off && blk->prev_off != prev) { sane = false; break; }
         last_seen = off;
         prev = off;

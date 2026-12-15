@@ -23,7 +23,7 @@
 
 #if defined(__SSE2__) && !defined(BUNORD_FORCE_SWAR)
 #  include <emmintrin.h>
-#  define BU_USE_SSE2 1
+#  define BUNORD_PRIV_USE_SSE2 1
 #endif
 
 #ifndef BUNORD_INTERNAL
@@ -40,10 +40,10 @@
 #  endif
 #endif
 
-#define BU_GROUP_WIDTH   16u
-#define BU_CTRL_EMPTY    ((uint8_t)0x80u)
-#define BU_CTRL_DELETED  ((uint8_t)0xFEu)
-#define BU_DEFAULT_ALIGN (sizeof(void *) > 8u ? sizeof(void *) : 8u)
+#define BUNORD_PRIV_GROUP_WIDTH   16u
+#define BUNORD_PRIV_CTRL_EMPTY    ((uint8_t)0x80u)
+#define BUNORD_PRIV_CTRL_DELETED  ((uint8_t)0xFEu)
+#define BUNORD_PRIV_DEFAULT_ALIGN (sizeof(void *) > 8u ? sizeof(void *) : 8u)
 
 static inline bool bu_ctrl_is_occupied(uint8_t c) {
     return (c & 0x80u) == 0;
@@ -58,7 +58,7 @@ static inline uint8_t bu_h2_tag(uint64_t hash) {
 }
 
 static inline size_t bu_align_up(size_t n, size_t align) {
-    if (align < BU_DEFAULT_ALIGN) align = BU_DEFAULT_ALIGN;
+    if (align < BUNORD_PRIV_DEFAULT_ALIGN) align = BUNORD_PRIV_DEFAULT_ALIGN;
     return (n + (align - 1u)) & ~(align - 1u);
 }
 
@@ -68,14 +68,14 @@ static inline bunord_alloc_t *bu_resolve_alloc(bunord_alloc_t *a) {
 
 static inline void *bu_alloc(bunord_alloc_t *a, size_t bytes, size_t align) {
     if (bytes == 0) bytes = 1u;
-    if (align == 0) align = BU_DEFAULT_ALIGN;
+    if (align == 0) align = BUNORD_PRIV_DEFAULT_ALIGN;
     return a->alloc_fn(bytes, align, a->ctx);
 }
 
 static inline void bu_free(bunord_alloc_t *a, void *ptr, size_t bytes, size_t align) {
     if (!ptr) return;
     if (bytes == 0) bytes = 1u;
-    if (align == 0) align = BU_DEFAULT_ALIGN;
+    if (align == 0) align = BUNORD_PRIV_DEFAULT_ALIGN;
     a->free_fn(ptr, bytes, align, a->ctx);
 }
 
@@ -121,7 +121,7 @@ static inline unsigned int bu_ctz32(uint32_t mask) {
 }
 
 static inline uint32_t bu_group_match_h2(const uint8_t *grp, uint8_t h2) {
-#if defined(BU_USE_SSE2)
+#if defined(BUNORD_PRIV_USE_SSE2)
     __m128i ctrl = _mm_loadu_si128((const __m128i *)grp);
     __m128i needle = _mm_set1_epi8((char)h2);
     return (uint32_t)_mm_movemask_epi8(_mm_cmpeq_epi8(ctrl, needle));
@@ -145,9 +145,9 @@ static inline uint32_t bu_group_match_h2(const uint8_t *grp, uint8_t h2) {
 }
 
 static inline uint32_t bu_group_match_empty(const uint8_t *grp) {
-#if defined(BU_USE_SSE2)
+#if defined(BUNORD_PRIV_USE_SSE2)
     __m128i ctrl = _mm_loadu_si128((const __m128i *)grp);
-    __m128i empty = _mm_set1_epi8((char)BU_CTRL_EMPTY);
+    __m128i empty = _mm_set1_epi8((char)BUNORD_PRIV_CTRL_EMPTY);
     return (uint32_t)_mm_movemask_epi8(_mm_cmpeq_epi8(ctrl, empty));
 #else
     uint64_t lo = 0, hi = 0;
@@ -166,7 +166,7 @@ static inline uint32_t bu_group_match_empty(const uint8_t *grp) {
 }
 
 static inline uint32_t bu_group_match_empty_or_deleted(const uint8_t *grp) {
-#if defined(BU_USE_SSE2)
+#if defined(BUNORD_PRIV_USE_SSE2)
     __m128i ctrl = _mm_loadu_si128((const __m128i *)grp);
     return (uint32_t)_mm_movemask_epi8(ctrl);
 #else

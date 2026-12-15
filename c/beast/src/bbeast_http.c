@@ -103,7 +103,7 @@ static void bb_free_headers(bbeast_alloc_t *a, bbeast_header_t **list, size_t *c
     *cap = 0;
 }
 
-BBEAST_INTERNAL bool bb_push_header_list(
+BBEAST_INTERNAL bool bbeast_priv_push_header_list(
     bbeast_alloc_t   *a,
     bbeast_header_t **list,
     size_t           *cnt,
@@ -294,7 +294,7 @@ BBEAST_API bool bbeast_http_add_header_n(
     size_t             value_len)
 {
     if (!msg || !name || name_len == 0 || (!value && value_len > 0)) return false;
-    return bb_push_header_list(bb_resolve_alloc(msg->alloc), &msg->headers,
+    return bbeast_priv_push_header_list(bb_resolve_alloc(msg->alloc), &msg->headers,
                                &msg->header_count, &msg->header_cap,
                                name, name_len, value ? value : "", value_len);
 }
@@ -691,7 +691,7 @@ static bbeast_err_t bb_parse_header_field(
         if ((uc < 0x20u && uc != '\t') || uc == 0x7Fu) return BBEAST_ERR_BAD_HEADER;
     }
 
-    if (!bb_push_header_list(a, list, cnt, cap, line, nlen, line + vs, ve - vs)) {
+    if (!bbeast_priv_push_header_list(a, list, cnt, cap, line, nlen, line + vs, ve - vs)) {
         return BBEAST_ERR_OOM;
     }
     return BBEAST_OK;

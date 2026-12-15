@@ -84,9 +84,9 @@ static inline bool ba_set_nonblock_cloexec(int fd) {
 }
 
 /* Internal cross-file functions on `basio_ctx_t` */
-BASIO_INTERNAL basio_alloc_t *ba_ctx_alloc(const basio_ctx_t *ctx);
-BASIO_INTERNAL bool           ba_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int err, void *ud);
-BASIO_INTERNAL bool           ba_ctx_post_io_cb(basio_ctx_t *ctx, basio_io_cb cb, int err, size_t n, void *ud);
-BASIO_INTERNAL void           ba_endpoint_from_sockaddr(const struct sockaddr *sa, socklen_t salen, basio_endpoint_t *out_ep);
+BASIO_INTERNAL basio_alloc_t *basio_priv_ctx_alloc(const basio_ctx_t *ctx);
+BASIO_INTERNAL bool           basio_priv_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int err, void *ud);
+BASIO_INTERNAL bool           basio_priv_ctx_post_io_cb(basio_ctx_t *ctx, basio_io_cb cb, int err, size_t n, void *ud);
+BASIO_INTERNAL void           basio_priv_endpoint_from_sockaddr(const struct sockaddr *sa, socklen_t salen, basio_endpoint_t *out_ep);
 
 #endif /* BASIO_INTERNAL_H_INCLUDED */

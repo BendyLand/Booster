@@ -93,7 +93,7 @@ static uint32_t br_emit_state(br_parser_t *p, bregex_state_type_t type) {
     uint32_t idx = re->num_states++;
     memset(&re->states[idx], 0, sizeof(bregex_state_t));
     re->states[idx].type = type;
-    re->states[idx].next = BR_NO_STATE;
+    re->states[idx].next = BREGEX_PRIV_NO_STATE;
     re->states[idx].mods = p->mods;
     return idx;
 }
@@ -489,7 +489,7 @@ static br_frag_t br_parse_bracket(br_parser_t *p) {
 
     uint8_t bits[32];
     memset(bits, 0, sizeof(bits));
-    bool icase = (p->mods & BR_MOD_ICASE) != 0;
+    bool icase = (p->mods & BREGEX_PRIV_MOD_ICASE) != 0;
     bool allow_escapes = (p->re->grammar == BREGEX_PERL || p->re->grammar == BREGEX_AWK);
 
     bool first_item = true;
@@ -690,7 +690,7 @@ static bool br_compute_fixed_length(
     if (depth > 128) return false;
     uint32_t total = 0;
     uint32_t steps = 0;
-    while (state != stop_state && state != BR_NO_STATE) {
+    while (state != stop_state && state != BREGEX_PRIV_NO_STATE) {
         if (++steps > re->num_states + 4u) return false;
         const bregex_state_t *s = &re->states[state];
         switch (s->type) {
@@ -719,10 +719,10 @@ static bool br_compute_fixed_length(
                 state = s->next;
                 break;
             case BR_STATE_STARTMARK:
-                if (s->u.mark.group_id == BR_MARK_POS_LOOKAHEAD ||
-                    s->u.mark.group_id == BR_MARK_NEG_LOOKAHEAD ||
-                    s->u.mark.group_id == BR_MARK_POS_LOOKBEHIND ||
-                    s->u.mark.group_id == BR_MARK_NEG_LOOKBEHIND) {
+                if (s->u.mark.group_id == BREGEX_PRIV_MARK_POS_LOOKAHEAD ||
+                    s->u.mark.group_id == BREGEX_PRIV_MARK_NEG_LOOKAHEAD ||
+                    s->u.mark.group_id == BREGEX_PRIV_MARK_POS_LOOKBEHIND ||
+                    s->u.mark.group_id == BREGEX_PRIV_MARK_NEG_LOOKBEHIND) {
                     state = re->states[s->u.mark.end_state].next;
                 } else {
                     state = s->next;
@@ -737,10 +737,10 @@ static bool br_compute_fixed_length(
                 return true;
             }
             case BR_STATE_REP: {
-                if (s->u.rep.min != s->u.rep.max || s->u.rep.max == BR_REP_INF) return false;
+                if (s->u.rep.min != s->u.rep.max || s->u.rep.max == BREGEX_PRIV_REP_INF) return false;
                 /* Find loop end state */
                 uint32_t body_len = 0;
-                if (!br_compute_fixed_length(re, s->u.rep.body_start, BR_NO_STATE, &body_len, depth + 1)) {
+                if (!br_compute_fixed_length(re, s->u.rep.body_start, BREGEX_PRIV_NO_STATE, &body_len, depth + 1)) {
                     return false;
                 }
                 total += s->u.rep.min * body_len;
@@ -748,8 +748,8 @@ static bool br_compute_fixed_length(
                 break;
             }
             case BR_STATE_REP_LOOP:
-                /* End of a quantified body when stop_state == BR_NO_STATE */
-                if (stop_state == BR_NO_STATE) {
+                /* End of a quantified body when stop_state == BREGEX_PRIV_NO_STATE */
+                if (stop_state == BREGEX_PRIV_NO_STATE) {
                     *out_len = total;
                     return true;
                 }
@@ -769,7 +769,7 @@ static br_frag_t br_parse_alternation(br_parser_t *p, bool in_paren, bool branch
 static br_frag_t br_parse_concat(br_parser_t *p, bool in_paren, bool stop_on_pipe_only);
 
 static void br_skip_free_spacing(br_parser_t *p) {
-    if (p->in_quote || !(p->mods & BR_MOD_X) || p->re->grammar != BREGEX_PERL) return;
+    if (p->in_quote || !(p->mods & BREGEX_PRIV_MOD_X) || p->re->grammar != BREGEX_PERL) return;
     while (p->pos < p->len) {
         char c = p->pat[p->pos];
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v') {
@@ -817,14 +817,14 @@ static bool br_parse_inline_mods(br_parser_t *p, uint32_t *io_mods) {
         if (c == '-') {
             neg = true;
         } else if (c == 'i') {
-            if (neg) m &= ~BR_MOD_ICASE; else m |= BR_MOD_ICASE;
+            if (neg) m &= ~BREGEX_PRIV_MOD_ICASE; else m |= BREGEX_PRIV_MOD_ICASE;
         } else if (c == 'm') {
-            /* In Boost, 'm' enables multiline => clears BR_MOD_NO_M */
-            if (neg) m |= BR_MOD_NO_M; else m &= ~BR_MOD_NO_M;
+            /* In Boost, 'm' enables multiline => clears BREGEX_PRIV_MOD_NO_M */
+            if (neg) m |= BREGEX_PRIV_MOD_NO_M; else m &= ~BREGEX_PRIV_MOD_NO_M;
         } else if (c == 's') {
-            if (neg) m &= ~BR_MOD_S; else m |= BR_MOD_S;
+            if (neg) m &= ~BREGEX_PRIV_MOD_S; else m |= BREGEX_PRIV_MOD_S;
         } else if (c == 'x') {
-            if (neg) m &= ~BR_MOD_X; else m |= BR_MOD_X;
+            if (neg) m &= ~BREGEX_PRIV_MOD_X; else m |= BREGEX_PRIV_MOD_X;
         } else {
             return false;
         }
@@ -861,7 +861,7 @@ static br_frag_t br_parse_lookbehind(br_parser_t *p, int32_t lb_mark_id, size_t 
         if (p->err != BREGEX_OK) return branch;
 
         uint32_t blen = 0;
-        if (!br_compute_fixed_length(p->re, branch.start, BR_NO_STATE, &blen, 0)) {
+        if (!br_compute_fixed_length(p->re, branch.start, BREGEX_PRIV_NO_STATE, &blen, 0)) {
             br_set_error(p, BREGEX_ERR_BAD_PATTERN, open_off);
             return branch;
         }
@@ -953,7 +953,7 @@ static br_frag_t br_parse_conditional(br_parser_t *p, size_t open_off) {
         p->pos++;
         br_frag_t la_frag = {0, 0};
         if (p->pos < p->len && (p->pat[p->pos] == '=' || p->pat[p->pos] == '!')) {
-            int32_t la_id = (p->pat[p->pos] == '=') ? BR_MARK_POS_LOOKAHEAD : BR_MARK_NEG_LOOKAHEAD;
+            int32_t la_id = (p->pat[p->pos] == '=') ? BREGEX_PRIV_MARK_POS_LOOKAHEAD : BREGEX_PRIV_MARK_NEG_LOOKAHEAD;
             p->pos++;
             p->paren_depth++;
             uint32_t saved_mods = p->mods;
@@ -969,7 +969,7 @@ static br_frag_t br_parse_conditional(br_parser_t *p, size_t open_off) {
             la_frag = br_wrap_mark(p, la_id, body);
         } else if (p->pos + 1u < p->len && p->pat[p->pos] == '<' &&
                    (p->pat[p->pos + 1u] == '=' || p->pat[p->pos + 1u] == '!')) {
-            int32_t lb_id = (p->pat[p->pos + 1u] == '=') ? BR_MARK_POS_LOOKBEHIND : BR_MARK_NEG_LOOKBEHIND;
+            int32_t lb_id = (p->pat[p->pos + 1u] == '=') ? BREGEX_PRIV_MARK_POS_LOOKBEHIND : BREGEX_PRIV_MARK_NEG_LOOKBEHIND;
             p->pos += 2u;
             uint32_t saved_mods = p->mods;
             la_frag = br_parse_lookbehind(p, lb_id, open_off);
@@ -1015,15 +1015,15 @@ static br_frag_t br_parse_conditional(br_parser_t *p, size_t open_off) {
         uint32_t join_s  = br_emit_state(p, BR_STATE_JUMP);
         if (p->err != BREGEX_OK) return yes_frag;
 
-        p->re->states[sm_atom].u.mark.group_id = BR_MARK_ATOMIC;
+        p->re->states[sm_atom].u.mark.group_id = BREGEX_PRIV_MARK_ATOMIC;
         p->re->states[sm_atom].u.mark.end_state = em_yes;
         p->re->states[sm_atom].next = alt_s;
 
-        p->re->states[em_yes].u.mark.group_id = BR_MARK_ATOMIC;
+        p->re->states[em_yes].u.mark.group_id = BREGEX_PRIV_MARK_ATOMIC;
         p->re->states[em_yes].u.mark.end_state = sm_atom;
         p->re->states[em_yes].next = yes_frag.start;
 
-        p->re->states[em_no].u.mark.group_id = BR_MARK_ATOMIC;
+        p->re->states[em_no].u.mark.group_id = BREGEX_PRIV_MARK_ATOMIC;
         p->re->states[em_no].u.mark.end_state = sm_atom;
         p->re->states[em_no].next = no_frag.start;
 
@@ -1195,7 +1195,7 @@ static bool br_parse_group(br_parser_t *p, size_t open_off, br_frag_t *out_frag)
             }
             p->pos++;
             p->paren_depth--;
-            *out_frag = br_wrap_mark(p, BR_MARK_NONCAP, body);
+            *out_frag = br_wrap_mark(p, BREGEX_PRIV_MARK_NONCAP, body);
             return true;
         }
 
@@ -1214,15 +1214,15 @@ static bool br_parse_group(br_parser_t *p, size_t open_off, br_frag_t *out_frag)
             }
             p->pos++;
             p->paren_depth--;
-            *out_frag = br_wrap_mark(p, BR_MARK_NONCAP, body);
+            *out_frag = br_wrap_mark(p, BREGEX_PRIV_MARK_NONCAP, body);
             return true;
         }
 
         /* (?=...), (?!...), (?>...) */
         if (kind == '=' || kind == '!' || kind == '>') {
             p->pos++;
-            int32_t mid = (kind == '=') ? BR_MARK_POS_LOOKAHEAD :
-                          (kind == '!') ? BR_MARK_NEG_LOOKAHEAD : BR_MARK_ATOMIC;
+            int32_t mid = (kind == '=') ? BREGEX_PRIV_MARK_POS_LOOKAHEAD :
+                          (kind == '!') ? BREGEX_PRIV_MARK_NEG_LOOKAHEAD : BREGEX_PRIV_MARK_ATOMIC;
             p->paren_depth++;
             uint32_t saved_mods = p->mods;
             br_frag_t body = br_parse_alternation(p, true, false, 0);
@@ -1243,7 +1243,7 @@ static bool br_parse_group(br_parser_t *p, size_t open_off, br_frag_t *out_frag)
         if (kind == '<') {
             p->pos++;
             if (p->pos < p->len && (p->pat[p->pos] == '=' || p->pat[p->pos] == '!')) {
-                int32_t lb_id = (p->pat[p->pos] == '=') ? BR_MARK_POS_LOOKBEHIND : BR_MARK_NEG_LOOKBEHIND;
+                int32_t lb_id = (p->pat[p->pos] == '=') ? BREGEX_PRIV_MARK_POS_LOOKBEHIND : BREGEX_PRIV_MARK_NEG_LOOKBEHIND;
                 p->pos++;
                 uint32_t saved_mods = p->mods;
                 *out_frag = br_parse_lookbehind(p, lb_id, open_off);
@@ -1387,7 +1387,7 @@ static bool br_parse_group(br_parser_t *p, size_t open_off, br_frag_t *out_frag)
             }
             p->pos++;
             p->paren_depth--;
-            *out_frag = br_wrap_mark(p, BR_MARK_NONCAP, body);
+            *out_frag = br_wrap_mark(p, BREGEX_PRIV_MARK_NONCAP, body);
             return true;
         }
 
@@ -1396,7 +1396,7 @@ static bool br_parse_group(br_parser_t *p, size_t open_off, br_frag_t *out_frag)
     }
 
     /* Standard capturing group (or non-capturing when BREGEX_NOSUBS is active) */
-    int32_t gid = BR_MARK_NONCAP;
+    int32_t gid = BREGEX_PRIV_MARK_NONCAP;
     if (!(p->re->flags & BREGEX_NOSUBS)) {
         gid = (int32_t)(++p->re->mark_count);
     }
@@ -1515,7 +1515,7 @@ static bool br_parse_escape_atom(br_parser_t *p, size_t esc_off, br_frag_t *out_
                 uint32_t vs = br_emit_state(p, BR_STATE_SET);
                 if (p->err == BREGEX_OK) p->re->states[vs].u.set.set_idx = sidx;
                 br_frag_t alt = br_frag_alt(p, crlf, br_frag_single(vs));
-                *out_frag = br_wrap_mark(p, BR_MARK_ATOMIC, alt);
+                *out_frag = br_wrap_mark(p, BREGEX_PRIV_MARK_ATOMIC, alt);
                 return true;
             }
             case 'd': case 'D':
@@ -1781,7 +1781,7 @@ static bool br_try_parse_brace_quant(
     }
 
     *out_min = (uint32_t)min_v;
-    *out_max = unbounded ? BR_REP_INF : (uint32_t)max_v;
+    *out_max = unbounded ? BREGEX_PRIV_REP_INF : (uint32_t)max_v;
     *out_is_quant = true;
     return true;
 }
@@ -1830,7 +1830,7 @@ static br_frag_t br_apply_quantifier(
 
     if (possessive) {
         /* Possessive X{min,max}+ is identical to atomic (?>X{min,max}) */
-        res = br_wrap_mark(p, BR_MARK_ATOMIC, res);
+        res = br_wrap_mark(p, BREGEX_PRIV_MARK_ATOMIC, res);
     }
     return res;
 }
@@ -1854,12 +1854,12 @@ static bool br_peek_quantifier(
     if (c == '*') {
         p->pos++;
         *out_min = 0;
-        *out_max = BR_REP_INF;
+        *out_max = BREGEX_PRIV_REP_INF;
         found = true;
     } else if (!is_bre && c == '+') {
         p->pos++;
         *out_min = 1;
-        *out_max = BR_REP_INF;
+        *out_max = BREGEX_PRIV_REP_INF;
         found = true;
     } else if (!is_bre && c == '?') {
         p->pos++;
@@ -1871,7 +1871,7 @@ static bool br_peek_quantifier(
         char qc = p->pat[p->pos + 1u];
         p->pos += 2u;
         *out_min = (qc == '+') ? 1u : 0u;
-        *out_max = (qc == '+') ? BR_REP_INF : 1u;
+        *out_max = (qc == '+') ? BREGEX_PRIV_REP_INF : 1u;
         found = true;
     } else if ((!is_bre && c == '{') ||
                (is_bre && c == '\\' && p->pos + 1u < p->len && p->pat[p->pos + 1u] == '{')) {
@@ -2107,7 +2107,7 @@ static br_frag_t br_parse_alternation(br_parser_t *p, bool in_paren, bool branch
  * ------------------------------------------------------------------------- */
 static uint32_t br_resolve_jump(const bregex_t *re, uint32_t idx) {
     uint32_t steps = 0;
-    while (idx != BR_NO_STATE && re->states[idx].type == BR_STATE_JUMP && steps < re->num_states) {
+    while (idx != BREGEX_PRIV_NO_STATE && re->states[idx].type == BR_STATE_JUMP && steps < re->num_states) {
         idx = re->states[idx].next;
         steps++;
     }
@@ -2119,7 +2119,7 @@ static void br_optimize_states(bregex_t *re) {
     re->start_state = br_resolve_jump(re, re->start_state);
     for (uint32_t i = 0; i < re->num_states; ++i) {
         bregex_state_t *s = &re->states[i];
-        if (s->next != BR_NO_STATE) {
+        if (s->next != BREGEX_PRIV_NO_STATE) {
             s->next = br_resolve_jump(re, s->next);
         }
         switch (s->type) {
@@ -2165,7 +2165,7 @@ static void br_optimize_states(bregex_t *re) {
             bregex_state_t *nx = &re->states[s->next];
             if (nx->type == BR_STATE_LITERAL &&
                 indeg[s->next] == 1u &&
-                (nx->mods & BR_MOD_ICASE) == (s->mods & BR_MOD_ICASE) &&
+                (nx->mods & BREGEX_PRIV_MOD_ICASE) == (s->mods & BREGEX_PRIV_MOD_ICASE) &&
                 s->u.lit.offset + s->u.lit.length == nx->u.lit.offset) {
                 uint32_t merged_idx = s->next;
                 s->u.lit.length += nx->u.lit.length;
@@ -2187,7 +2187,7 @@ static void br_build_startmap_dfs(
     bool     *can_be_null,
     bool     *all_chars)
 {
-    if (idx == BR_NO_STATE || *all_chars) return;
+    if (idx == BREGEX_PRIV_NO_STATE || *all_chars) return;
     if (visited[idx]) return;
     visited[idx] = 1u;
 
@@ -2198,7 +2198,7 @@ static void br_build_startmap_dfs(
             break;
         case BR_STATE_LITERAL: {
             unsigned char c = (unsigned char)re->lit_pool[s->u.lit.offset];
-            br_set_bit_icase(re->startmap, c, (s->mods & BR_MOD_ICASE) != 0);
+            br_set_bit_icase(re->startmap, c, (s->mods & BREGEX_PRIV_MOD_ICASE) != 0);
             break;
         }
         case BR_STATE_SET: {
@@ -2208,7 +2208,7 @@ static void br_build_startmap_dfs(
         }
         case BR_STATE_WILD:
             memset(re->startmap, 0xFF, 32u);
-            if (!(s->mods & BR_MOD_S)) {
+            if (!(s->mods & BREGEX_PRIV_MOD_S)) {
                 /* Note: Keep '\n' cleared only when dot definitely cannot match '\n' */
                 re->startmap['\n' >> 3] = (uint8_t)(re->startmap['\n' >> 3] & ~(1u << ('\n' & 7u)));
             }
@@ -2231,10 +2231,10 @@ static void br_build_startmap_dfs(
             break;
         }
         case BR_STATE_STARTMARK:
-            if (s->u.mark.group_id == BR_MARK_POS_LOOKAHEAD ||
-                s->u.mark.group_id == BR_MARK_NEG_LOOKAHEAD ||
-                s->u.mark.group_id == BR_MARK_POS_LOOKBEHIND ||
-                s->u.mark.group_id == BR_MARK_NEG_LOOKBEHIND) {
+            if (s->u.mark.group_id == BREGEX_PRIV_MARK_POS_LOOKAHEAD ||
+                s->u.mark.group_id == BREGEX_PRIV_MARK_NEG_LOOKAHEAD ||
+                s->u.mark.group_id == BREGEX_PRIV_MARK_POS_LOOKBEHIND ||
+                s->u.mark.group_id == BREGEX_PRIV_MARK_NEG_LOOKBEHIND) {
                 uint32_t after = re->states[s->u.mark.end_state].next;
                 br_build_startmap_dfs(re, after, visited, can_be_null, all_chars);
             } else {
@@ -2274,7 +2274,7 @@ static void br_build_startmap_dfs(
 }
 
 static bool br_check_anchored_dfs(const bregex_t *re, uint32_t idx, uint8_t *visited) {
-    if (idx == BR_NO_STATE) return false;
+    if (idx == BREGEX_PRIV_NO_STATE) return false;
     if (visited[idx]) return true;
     visited[idx] = 1u;
 
@@ -2283,9 +2283,9 @@ static bool br_check_anchored_dfs(const bregex_t *re, uint32_t idx, uint8_t *vis
         case BR_STATE_BUFFER_START:
             return true;
         case BR_STATE_START_LINE:
-            return (s->mods & BR_MOD_NO_M) != 0;
+            return (s->mods & BREGEX_PRIV_MOD_NO_M) != 0;
         case BR_STATE_STARTMARK:
-            if (s->u.mark.group_id >= 0 || s->u.mark.group_id == BR_MARK_ATOMIC) {
+            if (s->u.mark.group_id >= 0 || s->u.mark.group_id == BREGEX_PRIV_MARK_ATOMIC) {
                 return br_check_anchored_dfs(re, s->next, visited);
             }
             return false;
@@ -2388,10 +2388,10 @@ BREGEX_API bregex_t *bregex_compile_n(
     p.pat = pattern;
     p.len = pattern_len;
     p.pos = 0;
-    if (flags & BREGEX_ICASE)    p.mods |= BR_MOD_ICASE;
-    if (flags & BREGEX_NO_MOD_M) p.mods |= BR_MOD_NO_M;
-    if ((flags & BREGEX_MOD_S) && !(flags & BREGEX_NO_MOD_S)) p.mods |= BR_MOD_S;
-    if (flags & BREGEX_MOD_X)    p.mods |= BR_MOD_X;
+    if (flags & BREGEX_ICASE)    p.mods |= BREGEX_PRIV_MOD_ICASE;
+    if (flags & BREGEX_NO_MOD_M) p.mods |= BREGEX_PRIV_MOD_NO_M;
+    if ((flags & BREGEX_MOD_S) && !(flags & BREGEX_NO_MOD_S)) p.mods |= BREGEX_PRIV_MOD_S;
+    if (flags & BREGEX_MOD_X)    p.mods |= BREGEX_PRIV_MOD_X;
 
     br_frag_t root;
     if (re->grammar == BREGEX_LITERAL) {

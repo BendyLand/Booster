@@ -158,9 +158,19 @@ static void derive_single_header_dir(char *out_dir, size_t cap) {
     const char *p = strstr(f, "tests/test_bdll.c");
     if (p != NULL && p > f) {
         size_t prefix_len = (size_t)(p - f);
-        (void)snprintf(out_dir, cap, "%.*ssingle_header", (int)prefix_len, f);
-    } else {
+        char   probe[BDLL_PATH_MAX];
+        (void)snprintf(probe, sizeof(probe), "%.*ssingle_header/bdll.h", (int)prefix_len, f);
+        if (access(probe, F_OK) == 0) {
+            (void)snprintf(out_dir, cap, "%.*ssingle_header", (int)prefix_len, f);
+            return;
+        }
+    }
+    if (access("single_header/bdll.h", F_OK) == 0) {
         (void)snprintf(out_dir, cap, "single_header");
+    } else if (access("c/dll/single_header/bdll.h", F_OK) == 0) {
+        (void)snprintf(out_dir, cap, "c/dll/single_header");
+    } else {
+        (void)snprintf(out_dir, cap, "../single_header");
     }
 }
 

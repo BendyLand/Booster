@@ -14,7 +14,7 @@ static bool bj_ser_push_frame(bjson_serializer_t *ser, const bjson_value_t *v) {
             ser->alloc, ncap * sizeof(bjson_ser_frame_t), BJSON_DEFAULT_ALIGN);
         if (!ns) {
             ser->failed = true;
-            bj_set_error(&ser->err, BJSON_ERR_OOM, 0, 0, 0, "out of memory in serializer");
+            bjson_priv_set_error(&ser->err, BJSON_ERR_OOM, 0, 0, 0, "out of memory in serializer");
             return false;
         }
         if (ser->depth > 0) memcpy(ns, ser->stack, ser->depth * sizeof(bjson_ser_frame_t));
@@ -144,7 +144,7 @@ static bool bj_ser_step_ast(bjson_serializer_t *ser) {
             ser->depth--;
             if (!isfinite(v->as.f64)) {
                 ser->failed = true;
-                bj_set_error(&ser->err, BJSON_ERR_NONFINITE_NUMBER, 0, 0, 0,
+                bjson_priv_set_error(&ser->err, BJSON_ERR_NONFINITE_NUMBER, 0, 0, 0,
                              "cannot serialize NaN or Infinity in RFC 8259 JSON");
                 return false;
             }
@@ -295,7 +295,7 @@ BJSON_API bool bjson_serializer_read(
     if (out_written) *out_written = 0;
     bjson_error_clear(err);
     if (!ser || (out_cap > 0 && !out_buf)) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_serializer_read");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_serializer_read");
         return false;
     }
     if (ser->failed) {
@@ -384,14 +384,14 @@ BJSON_API char *bjson_serialize(
     if (out_len) *out_len = 0;
     bjson_error_clear(err);
     if (!root) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root value");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root value");
         return NULL;
     }
 
     bjson_alloc_t *a = bj_resolve_alloc(alloc);
     bjson_serializer_t ser;
     if (!bjson_serializer_init(&ser, root, opts, bjson_default_alloc())) {
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return NULL;
     }
 
@@ -400,7 +400,7 @@ BJSON_API char *bjson_serialize(
     char *buf = (char *)bj_alloc(a, cap, 1u);
     if (!buf) {
         bjson_serializer_destroy(&ser);
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return NULL;
     }
 
@@ -411,7 +411,7 @@ BJSON_API char *bjson_serialize(
             if (!nb) {
                 bj_free(a, buf, cap, 1u);
                 bjson_serializer_destroy(&ser);
-                bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+                bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
                 return NULL;
             }
             memcpy(nb, buf, len);
@@ -434,7 +434,7 @@ BJSON_API char *bjson_serialize(
     char *exact = (char *)bj_alloc(a, len + 1u, 1u);
     if (!exact) {
         bj_free(a, buf, cap, 1u);
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return NULL;
     }
     if (len > 0) memcpy(exact, buf, len);
@@ -452,12 +452,12 @@ BJSON_API bool bjson_serialize_fp(
 {
     bjson_error_clear(err);
     if (!root || !fp) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_serialize_fp");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_serialize_fp");
         return false;
     }
     bjson_serializer_t ser;
     if (!bjson_serializer_init(&ser, root, opts, bjson_default_alloc())) {
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return false;
     }
 
@@ -470,7 +470,7 @@ BJSON_API bool bjson_serialize_fp(
             break;
         }
         if (got > 0 && fwrite(chunk, 1u, got, fp) != got) {
-            bj_set_error(err, BJSON_ERR_IO, 0, 0, 0, "fwrite failed during JSON serialization");
+            bjson_priv_set_error(err, BJSON_ERR_IO, 0, 0, 0, "fwrite failed during JSON serialization");
             ok = false;
             break;
         }
@@ -499,7 +499,7 @@ static bool bj_unescape_pointer_token(
     if (raw_len + 1u > stack_cap) {
         dst = (char *)bj_alloc(alloc, raw_len + 1u, 1u);
         if (!dst) {
-            bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+            bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
             return false;
         }
         *out_heap_cap = raw_len + 1u;
@@ -510,7 +510,7 @@ static bool bj_unescape_pointer_token(
         if (raw[i] == '~') {
             if (i + 1u >= raw_len || (raw[i + 1u] != '0' && raw[i + 1u] != '1')) {
                 if (*out_heap_cap > 0) bj_free(alloc, dst, *out_heap_cap, 1u);
-                bj_set_error(err, BJSON_ERR_INVALID_POINTER, i, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, i, 0, 0,
                              "invalid '~' escape in RFC 6901 JSON Pointer (must be ~0 or ~1)");
                 return false;
             }
@@ -552,14 +552,14 @@ BJSON_API const bjson_value_t *bjson_find_pointer(
 {
     bjson_error_clear(err);
     if (!root || !pointer) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root or JSON Pointer");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root or JSON Pointer");
         return NULL;
     }
     if (pointer[0] == '\0') {
         return root;
     }
     if (pointer[0] != '/') {
-        bj_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
                      "non-empty RFC 6901 JSON Pointer must begin with '/'");
         return NULL;
     }
@@ -584,7 +584,7 @@ BJSON_API const bjson_value_t *bjson_find_pointer(
             const bjson_value_t *next = bjson_obj_get_n(cur, tok, tok_len);
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
             if (!next) {
-                bj_set_error(err, BJSON_ERR_NOT_FOUND, 0, 0, 0, "object key not found at JSON Pointer");
+                bjson_priv_set_error(err, BJSON_ERR_NOT_FOUND, 0, 0, 0, "object key not found at JSON Pointer");
                 return NULL;
             }
             cur = next;
@@ -593,19 +593,19 @@ BJSON_API const bjson_value_t *bjson_find_pointer(
             bool valid_idx = bj_parse_array_index(tok, tok_len, &idx);
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
             if (!valid_idx) {
-                bj_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
                              "invalid RFC 6901 array index token");
                 return NULL;
             }
             if (idx >= cur->as.arr.size) {
-                bj_set_error(err, BJSON_ERR_INDEX_OUT_OF_RANGE, 0, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INDEX_OUT_OF_RANGE, 0, 0, 0,
                              "array index %zu out of range (size %zu)", idx, cur->as.arr.size);
                 return NULL;
             }
             cur = &cur->as.arr.items[idx];
         } else {
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
-            bj_set_error(err, BJSON_ERR_TYPE_MISMATCH, 0, 0, 0,
+            bjson_priv_set_error(err, BJSON_ERR_TYPE_MISMATCH, 0, 0, 0,
                          "cannot traverse scalar value with JSON Pointer");
             return NULL;
         }
@@ -630,14 +630,14 @@ BJSON_API bjson_value_t *bjson_set_pointer(
 {
     bjson_error_clear(err);
     if (!root || !pointer) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root or JSON Pointer");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root or JSON Pointer");
         return NULL;
     }
     if (pointer[0] == '\0') {
         return root;
     }
     if (pointer[0] != '/') {
-        bj_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
                      "non-empty RFC 6901 JSON Pointer must begin with '/'");
         return NULL;
     }
@@ -670,7 +670,7 @@ BJSON_API bjson_value_t *bjson_set_pointer(
             bjson_value_t *next = bjson_obj_set_slot_n(cur, tok, tok_len);
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
             if (!next) {
-                bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+                bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
                 return NULL;
             }
             cur = next;
@@ -683,24 +683,24 @@ BJSON_API bjson_value_t *bjson_set_pointer(
             if (is_append || (valid_idx && idx == cur->as.arr.size)) {
                 bjson_value_t *next = bjson_arr_push_new(cur);
                 if (!next) {
-                    bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+                    bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
                     return NULL;
                 }
                 cur = next;
             } else if (valid_idx && idx < cur->as.arr.size) {
                 cur = &cur->as.arr.items[idx];
             } else if (!valid_idx) {
-                bj_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
                              "invalid RFC 6901 array index token");
                 return NULL;
             } else {
-                bj_set_error(err, BJSON_ERR_INDEX_OUT_OF_RANGE, 0, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INDEX_OUT_OF_RANGE, 0, 0, 0,
                              "array index %zu out of range (size %zu)", idx, cur->as.arr.size);
                 return NULL;
             }
         } else {
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
-            bj_set_error(err, BJSON_ERR_TYPE_MISMATCH, 0, 0, 0,
+            bjson_priv_set_error(err, BJSON_ERR_TYPE_MISMATCH, 0, 0, 0,
                          "cannot traverse scalar value with JSON Pointer");
             return NULL;
         }

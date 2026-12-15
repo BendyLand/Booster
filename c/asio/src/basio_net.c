@@ -6,9 +6,9 @@
 #include <stdio.h>
 
 #ifdef MSG_NOSIGNAL
-#  define BA_SEND_FLAGS MSG_NOSIGNAL
+#  define BASIO_PRIV_SEND_FLAGS MSG_NOSIGNAL
 #else
-#  define BA_SEND_FLAGS 0
+#  define BASIO_PRIV_SEND_FLAGS 0
 #endif
 
 /* -------------------------------------------------------------------------
@@ -23,7 +23,7 @@ static int ba_family_to_af(basio_family_t fam) {
     }
 }
 
-BASIO_INTERNAL void ba_endpoint_from_sockaddr(
+BASIO_INTERNAL void basio_priv_endpoint_from_sockaddr(
     const struct sockaddr *sa,
     socklen_t              salen,
     basio_endpoint_t      *out_ep)
@@ -159,7 +159,7 @@ static bool ba_query_fd_endpoint(int fd, bool peer, basio_endpoint_t *out_ep) {
     int rc = peer ? getpeername(fd, (struct sockaddr *)&ss, &slen)
                   : getsockname(fd, (struct sockaddr *)&ss, &slen);
     if (rc != 0) return false;
-    ba_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_ep);
+    basio_priv_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_ep);
     return true;
 }
 
@@ -255,7 +255,7 @@ BASIO_API int basio_socket_try_write_some(basio_socket_t *sock, const void *buf,
     if (len == 0) return 0;
 
     for (;;) {
-        ssize_t n = send(sock->fd, buf, len, BA_SEND_FLAGS);
+        ssize_t n = send(sock->fd, buf, len, BASIO_PRIV_SEND_FLAGS);
         if (n >= 0) {
             if (out_n) *out_n = (size_t)n;
             return 0;
@@ -312,7 +312,7 @@ BASIO_API bool basio_socket_async_connect(
 
     int rc = connect(fd, (const struct sockaddr *)peer_ep->raw_addr, (socklen_t)peer_ep->raw_len);
     if (rc == 0) {
-        return ba_ctx_post_wait_cb(sock->ctx, cb, 0, user_data);
+        return basio_priv_ctx_post_wait_cb(sock->ctx, cb, 0, user_data);
     }
     if (errno == EINPROGRESS || errno == EINTR) {
         sock->connecting = true;
@@ -329,7 +329,7 @@ BASIO_API bool basio_socket_async_connect(
     }
 
     int err = errno;
-    return ba_ctx_post_wait_cb(sock->ctx, cb, err, user_data);
+    return basio_priv_ctx_post_wait_cb(sock->ctx, cb, err, user_data);
 }
 
 /* --- Async Read Some & Composed `async_read_exact` --- */
@@ -397,7 +397,7 @@ static bool ba_sock_start_read(
 {
     if (!sock || !sock->ctx || sock->fd < 0 || !cb || (len > 0 && !buf)) return false;
     if (len == 0) {
-        return ba_ctx_post_io_cb(sock->ctx, cb, 0, 0, user_data);
+        return basio_priv_ctx_post_io_cb(sock->ctx, cb, 0, 0, user_data);
     }
     sock->rx_buf   = (uint8_t *)buf;
     sock->rx_total = len;
@@ -491,7 +491,7 @@ static bool ba_sock_start_write(
 {
     if (!sock || !sock->ctx || sock->fd < 0 || !cb || (len > 0 && !buf)) return false;
     if (len == 0) {
-        return ba_ctx_post_io_cb(sock->ctx, cb, 0, 0, user_data);
+        return basio_priv_ctx_post_io_cb(sock->ctx, cb, 0, 0, user_data);
     }
     sock->tx_buf   = (const uint8_t *)buf;
     sock->tx_total = len;
@@ -612,7 +612,7 @@ BASIO_API int basio_acceptor_try_accept(
             out_client->fd     = cfd;
             out_client->family = acc->family;
             if (out_peer_ep) {
-                ba_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_peer_ep);
+                basio_priv_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_peer_ep);
             }
             return 0;
         }
@@ -736,7 +736,7 @@ BASIO_API int basio_udp_try_sendto(
     if (out_n) *out_n = 0;
     if (!udp || udp->fd < 0 || !dest_ep || (len > 0 && !buf)) return EBADF;
     for (;;) {
-        ssize_t n = sendto(udp->fd, buf, len, BA_SEND_FLAGS,
+        ssize_t n = sendto(udp->fd, buf, len, BASIO_PRIV_SEND_FLAGS,
                            (const struct sockaddr *)dest_ep->raw_addr,
                            (socklen_t)dest_ep->raw_len);
         if (n >= 0) {
@@ -765,7 +765,7 @@ BASIO_API int basio_udp_try_recvfrom(
         if (n >= 0) {
             if (out_n) *out_n = (size_t)n;
             if (out_sender_ep) {
-                ba_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_sender_ep);
+                basio_priv_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_sender_ep);
             }
             return 0;
         }

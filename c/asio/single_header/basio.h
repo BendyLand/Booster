@@ -534,10 +534,10 @@ static inline bool ba_set_nonblock_cloexec(int fd) {
 }
 
 /* Internal cross-file functions on `basio_ctx_t` */
-BASIO_INTERNAL basio_alloc_t *ba_ctx_alloc(const basio_ctx_t *ctx);
-BASIO_INTERNAL bool           ba_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int err, void *ud);
-BASIO_INTERNAL bool           ba_ctx_post_io_cb(basio_ctx_t *ctx, basio_io_cb cb, int err, size_t n, void *ud);
-BASIO_INTERNAL void           ba_endpoint_from_sockaddr(const struct sockaddr *sa, socklen_t salen, basio_endpoint_t *out_ep);
+BASIO_INTERNAL basio_alloc_t *basio_priv_ctx_alloc(const basio_ctx_t *ctx);
+BASIO_INTERNAL bool           basio_priv_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int err, void *ud);
+BASIO_INTERNAL bool           basio_priv_ctx_post_io_cb(basio_ctx_t *ctx, basio_io_cb cb, int err, size_t n, void *ud);
+BASIO_INTERNAL void           basio_priv_endpoint_from_sockaddr(const struct sockaddr *sa, socklen_t salen, basio_endpoint_t *out_ep);
 
 #endif /* BASIO_INTERNAL_H_INCLUDED */
 /* --- End basio_internal.h --- */
@@ -670,7 +670,7 @@ struct basio_ctx {
     ba_task_t       *free_tasks;
 };
 
-BASIO_INTERNAL basio_alloc_t *ba_ctx_alloc(const basio_ctx_t *ctx) {
+BASIO_INTERNAL basio_alloc_t *basio_priv_ctx_alloc(const basio_ctx_t *ctx) {
     return ctx ? ctx->alloc : basio_default_alloc();
 }
 
@@ -851,7 +851,7 @@ BASIO_API bool basio_ctx_post(basio_ctx_t *ctx, basio_post_fn fn, void *user_dat
     return true;
 }
 
-BASIO_INTERNAL bool ba_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int err, void *ud) {
+BASIO_INTERNAL bool basio_priv_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int err, void *ud) {
     if (!ctx || !cb) return false;
     pthread_mutex_lock(&ctx->mtx);
     ba_task_t *t = ba_alloc_task_locked(ctx);
@@ -868,7 +868,7 @@ BASIO_INTERNAL bool ba_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int 
     return true;
 }
 
-BASIO_INTERNAL bool ba_ctx_post_io_cb(basio_ctx_t *ctx, basio_io_cb cb, int err, size_t n, void *ud) {
+BASIO_INTERNAL bool basio_priv_ctx_post_io_cb(basio_ctx_t *ctx, basio_io_cb cb, int err, size_t n, void *ud) {
     if (!ctx || !cb) return false;
     pthread_mutex_lock(&ctx->mtx);
     ba_task_t *t = ba_alloc_task_locked(ctx);
@@ -1636,7 +1636,7 @@ static void ba_sigset_on_fd_ready(int err, void *user_data) {
 
 BASIO_API bool basio_signal_set_init(basio_signal_set_t *ss, basio_ctx_t *ctx) {
     if (!ss || !ctx) return false;
-    basio_alloc_t *a = ba_ctx_alloc(ctx);
+    basio_alloc_t *a = basio_priv_ctx_alloc(ctx);
     basio_signal_set_impl_t *im = (basio_signal_set_impl_t *)ba_alloc(a, sizeof(basio_signal_set_impl_t));
     if (!im) return false;
     memset(im, 0, sizeof(*im));
@@ -1676,7 +1676,7 @@ BASIO_API void basio_signal_set_destroy(basio_signal_set_t *ss) {
     if (im->pipe_fds[0] >= 0) close(im->pipe_fds[0]);
     if (im->pipe_fds[1] >= 0) close(im->pipe_fds[1]);
 #endif
-    ba_free(ba_ctx_alloc(im->ctx), im, sizeof(basio_signal_set_impl_t));
+    ba_free(basio_priv_ctx_alloc(im->ctx), im, sizeof(basio_signal_set_impl_t));
     ss->impl = NULL;
 }
 
@@ -1775,9 +1775,9 @@ BASIO_API bool basio_signal_set_async_wait(basio_signal_set_t *ss, basio_signal_
 #include <stdio.h>
 
 #ifdef MSG_NOSIGNAL
-#  define BA_SEND_FLAGS MSG_NOSIGNAL
+#  define BASIO_PRIV_SEND_FLAGS MSG_NOSIGNAL
 #else
-#  define BA_SEND_FLAGS 0
+#  define BASIO_PRIV_SEND_FLAGS 0
 #endif
 
 /* -------------------------------------------------------------------------
@@ -1792,7 +1792,7 @@ static int ba_family_to_af(basio_family_t fam) {
     }
 }
 
-BASIO_INTERNAL void ba_endpoint_from_sockaddr(
+BASIO_INTERNAL void basio_priv_endpoint_from_sockaddr(
     const struct sockaddr *sa,
     socklen_t              salen,
     basio_endpoint_t      *out_ep)
@@ -1928,7 +1928,7 @@ static bool ba_query_fd_endpoint(int fd, bool peer, basio_endpoint_t *out_ep) {
     int rc = peer ? getpeername(fd, (struct sockaddr *)&ss, &slen)
                   : getsockname(fd, (struct sockaddr *)&ss, &slen);
     if (rc != 0) return false;
-    ba_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_ep);
+    basio_priv_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_ep);
     return true;
 }
 
@@ -2024,7 +2024,7 @@ BASIO_API int basio_socket_try_write_some(basio_socket_t *sock, const void *buf,
     if (len == 0) return 0;
 
     for (;;) {
-        ssize_t n = send(sock->fd, buf, len, BA_SEND_FLAGS);
+        ssize_t n = send(sock->fd, buf, len, BASIO_PRIV_SEND_FLAGS);
         if (n >= 0) {
             if (out_n) *out_n = (size_t)n;
             return 0;
@@ -2081,7 +2081,7 @@ BASIO_API bool basio_socket_async_connect(
 
     int rc = connect(fd, (const struct sockaddr *)peer_ep->raw_addr, (socklen_t)peer_ep->raw_len);
     if (rc == 0) {
-        return ba_ctx_post_wait_cb(sock->ctx, cb, 0, user_data);
+        return basio_priv_ctx_post_wait_cb(sock->ctx, cb, 0, user_data);
     }
     if (errno == EINPROGRESS || errno == EINTR) {
         sock->connecting = true;
@@ -2098,7 +2098,7 @@ BASIO_API bool basio_socket_async_connect(
     }
 
     int err = errno;
-    return ba_ctx_post_wait_cb(sock->ctx, cb, err, user_data);
+    return basio_priv_ctx_post_wait_cb(sock->ctx, cb, err, user_data);
 }
 
 /* --- Async Read Some & Composed `async_read_exact` --- */
@@ -2166,7 +2166,7 @@ static bool ba_sock_start_read(
 {
     if (!sock || !sock->ctx || sock->fd < 0 || !cb || (len > 0 && !buf)) return false;
     if (len == 0) {
-        return ba_ctx_post_io_cb(sock->ctx, cb, 0, 0, user_data);
+        return basio_priv_ctx_post_io_cb(sock->ctx, cb, 0, 0, user_data);
     }
     sock->rx_buf   = (uint8_t *)buf;
     sock->rx_total = len;
@@ -2260,7 +2260,7 @@ static bool ba_sock_start_write(
 {
     if (!sock || !sock->ctx || sock->fd < 0 || !cb || (len > 0 && !buf)) return false;
     if (len == 0) {
-        return ba_ctx_post_io_cb(sock->ctx, cb, 0, 0, user_data);
+        return basio_priv_ctx_post_io_cb(sock->ctx, cb, 0, 0, user_data);
     }
     sock->tx_buf   = (const uint8_t *)buf;
     sock->tx_total = len;
@@ -2381,7 +2381,7 @@ BASIO_API int basio_acceptor_try_accept(
             out_client->fd     = cfd;
             out_client->family = acc->family;
             if (out_peer_ep) {
-                ba_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_peer_ep);
+                basio_priv_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_peer_ep);
             }
             return 0;
         }
@@ -2505,7 +2505,7 @@ BASIO_API int basio_udp_try_sendto(
     if (out_n) *out_n = 0;
     if (!udp || udp->fd < 0 || !dest_ep || (len > 0 && !buf)) return EBADF;
     for (;;) {
-        ssize_t n = sendto(udp->fd, buf, len, BA_SEND_FLAGS,
+        ssize_t n = sendto(udp->fd, buf, len, BASIO_PRIV_SEND_FLAGS,
                            (const struct sockaddr *)dest_ep->raw_addr,
                            (socklen_t)dest_ep->raw_len);
         if (n >= 0) {
@@ -2534,7 +2534,7 @@ BASIO_API int basio_udp_try_recvfrom(
         if (n >= 0) {
             if (out_n) *out_n = (size_t)n;
             if (out_sender_ep) {
-                ba_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_sender_ep);
+                basio_priv_endpoint_from_sockaddr((const struct sockaddr *)&ss, slen, out_sender_ep);
             }
             return 0;
         }
@@ -3005,7 +3005,7 @@ static void ba_complete_chan_waiter(basio_alloc_t *a, size_t alloc_bytes, ba_cha
     void         *ud  = w->ud;
     ba_free(a, w, alloc_bytes);
     /* Post completion BEFORE releasing work guard so `ctx` never sees 0 outstanding work prematurely */
-    (void)ba_ctx_post_wait_cb(ctx, cb, err, ud);
+    (void)basio_priv_ctx_post_wait_cb(ctx, cb, err, ud);
     basio_ctx_work_release(ctx);
 }
 
@@ -3237,7 +3237,7 @@ BASIO_API bool basio_channel_async_send(
     pthread_mutex_lock(&ch->mtx);
     if (ch->closed) {
         pthread_mutex_unlock(&ch->mtx);
-        return ba_ctx_post_wait_cb(ctx, cb, EPIPE, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, EPIPE, user_data);
     }
     if (ch->rx_head) {
         ba_chan_waiter_t *rw = ch->rx_head;
@@ -3246,7 +3246,7 @@ BASIO_API bool basio_channel_async_send(
         if (rw->dst_buf) memcpy(rw->dst_buf, elem, ch->elem_size);
         pthread_mutex_unlock(&ch->mtx);
         ba_complete_chan_waiter(ch->alloc, sizeof(ba_chan_waiter_t), rw, 0);
-        return ba_ctx_post_wait_cb(ctx, cb, 0, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, 0, user_data);
     }
     if (ch->count < ch->capacity) {
         size_t tail = (ch->head + ch->count) % ch->capacity;
@@ -3254,7 +3254,7 @@ BASIO_API bool basio_channel_async_send(
         ch->count++;
         pthread_cond_signal(&ch->not_empty_cv);
         pthread_mutex_unlock(&ch->mtx);
-        return ba_ctx_post_wait_cb(ctx, cb, 0, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, 0, user_data);
     }
 
     /* Channel is full: enqueue async_send waiter with embedded element copy */
@@ -3303,17 +3303,17 @@ BASIO_API bool basio_channel_async_recv(
             ch->count++;
             pthread_mutex_unlock(&ch->mtx);
             ba_complete_chan_waiter(ch->alloc, sizeof(ba_chan_waiter_t) + ch->elem_size, tw, 0);
-            return ba_ctx_post_wait_cb(ctx, cb, 0, user_data);
+            return basio_priv_ctx_post_wait_cb(ctx, cb, 0, user_data);
         }
 
         pthread_cond_signal(&ch->not_full_cv);
         pthread_mutex_unlock(&ch->mtx);
-        return ba_ctx_post_wait_cb(ctx, cb, 0, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, 0, user_data);
     }
 
     if (ch->closed) {
         pthread_mutex_unlock(&ch->mtx);
-        return ba_ctx_post_wait_cb(ctx, cb, EPIPE, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, EPIPE, user_data);
     }
 
     /* Channel is empty: enqueue async_recv waiter */

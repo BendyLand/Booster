@@ -466,9 +466,9 @@ extern "C" {
 #endif
 
 /* 3-state initialization marker for race-free OPEN_OR_CREATE across processes */
-#define BI_INIT_UNINITIALIZED 0u
-#define BI_INIT_DONE          2u
-#define BI_INIT_FAILED        3u
+#define BIPC_PRIV_INIT_UNINITIALIZED 0u
+#define BIPC_PRIV_INIT_DONE          2u
+#define BIPC_PRIV_INIT_FAILED        3u
 
 static inline void bi_set_err(int *out_err, int code) {
     if (out_err) *out_err = code;
@@ -511,11 +511,11 @@ static inline void bi_atomic_store_u32(uint32_t *ptr, uint32_t val) {
 
 /* Normalizes a Boost IPC name (e.g. "my_seg" or "/my_seg") with an optional prefix
  * (e.g. "/bipc_nmtx_") into a single-leading-slash POSIX shm/sem name. */
-BIPC_INTERNAL char *bi_make_posix_ipc_name(const char *prefix, const char *name);
+BIPC_INTERNAL char *bipc_priv_make_posix_ipc_name(const char *prefix, const char *name);
 
 /* Race-free helper to create or open + size + map a shared-memory control block.
  * Sets *out_created = true for the single creator responsible for initializing contents. */
-BIPC_INTERNAL bool bi_open_or_create_shm_block(
+BIPC_INTERNAL bool bipc_priv_open_or_create_shm_block(
     bipc_shm_t           *shm,
     bipc_mapped_region_t *reg,
     bipc_open_mode_t      mode,
@@ -525,8 +525,8 @@ BIPC_INTERNAL bool bi_open_or_create_shm_block(
     bool                 *out_created,
     int                  *out_err);
 
-/* Waits until *init_state == BI_INIT_DONE (or fails on BI_INIT_FAILED / timeout) */
-BIPC_INTERNAL bool bi_wait_for_init(const uint32_t *init_state, int *out_err);
+/* Waits until *init_state == BIPC_PRIV_INIT_DONE (or fails on BIPC_PRIV_INIT_FAILED / timeout) */
+BIPC_INTERNAL bool bipc_priv_wait_for_init(const uint32_t *init_state, int *out_err);
 
 #endif /* BIPC_INTERNAL_H_INCLUDED */
 /* --- End bipc_internal.h --- */
@@ -553,7 +553,7 @@ BIPC_API size_t bipc_get_page_size(void) {
     return (ps > 0) ? (size_t)ps : 4096u;
 }
 
-BIPC_INTERNAL char *bi_make_posix_ipc_name(const char *prefix, const char *name) {
+BIPC_INTERNAL char *bipc_priv_make_posix_ipc_name(const char *prefix, const char *name) {
     if (!name || name[0] == '\0') return NULL;
     while (*name == '/') name++;
     if (*name == '\0') return NULL;
@@ -596,7 +596,7 @@ BIPC_API bool bipc_shm_open(
     }
     bipc_shm_init(shm);
 
-    char *pname = bi_make_posix_ipc_name("/", name);
+    char *pname = bipc_priv_make_posix_ipc_name("/", name);
     if (!pname) {
         bi_set_err(out_err, EINVAL);
         return false;
@@ -666,7 +666,7 @@ BIPC_API void bipc_shm_close(bipc_shm_t *shm) {
 }
 
 BIPC_API bool bipc_shm_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name("/", name);
+    char *pname = bipc_priv_make_posix_ipc_name("/", name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);
@@ -906,7 +906,7 @@ BIPC_API void bipc_mapped_region_unmap(bipc_mapped_region_t *reg) {
 /* -------------------------------------------------------------------------
  * Race-Free OPEN_OR_CREATE Shared Block Helper (used by named sync, managed, mq)
  * ------------------------------------------------------------------------- */
-BIPC_INTERNAL bool bi_open_or_create_shm_block(
+BIPC_INTERNAL bool bipc_priv_open_or_create_shm_block(
     bipc_shm_t           *shm,
     bipc_mapped_region_t *reg,
     bipc_open_mode_t      mode,
@@ -920,7 +920,7 @@ BIPC_INTERNAL bool bi_open_or_create_shm_block(
     bipc_shm_init(shm);
     bipc_mapped_region_init(reg);
 
-    char *pname = bi_make_posix_ipc_name(prefix, name);
+    char *pname = bipc_priv_make_posix_ipc_name(prefix, name);
     if (!pname) {
         bi_set_err(out_err, EINVAL);
         return false;
@@ -984,14 +984,14 @@ BIPC_INTERNAL bool bi_open_or_create_shm_block(
     return true;
 }
 
-BIPC_INTERNAL bool bi_wait_for_init(const uint32_t *init_state, int *out_err) {
+BIPC_INTERNAL bool bipc_priv_wait_for_init(const uint32_t *init_state, int *out_err) {
     for (int tries = 0; tries < 25000; ++tries) {
         uint32_t st = bi_atomic_load_u32(init_state);
-        if (st == BI_INIT_DONE) {
+        if (st == BIPC_PRIV_INIT_DONE) {
             bi_set_err(out_err, 0);
             return true;
         }
-        if (st == BI_INIT_FAILED) {
+        if (st == BIPC_PRIV_INIT_FAILED) {
             bi_set_err(out_err, EIO);
             return false;
         }
@@ -1402,9 +1402,9 @@ BIPC_API bool bipc_sharable_mutex_unlock_sharable(bipc_sharable_mutex_t *rw, int
 /* -------------------------------------------------------------------------
  * 5. Named OS-Wide Synchronization Primitives (SHM-backed & POSIX sem_open)
  * ------------------------------------------------------------------------- */
-#define BI_PFX_NMTX  "/bipc_nmtx_"
-#define BI_PFX_NCOND "/bipc_ncnd_"
-#define BI_PFX_NRW   "/bipc_nrwl_"
+#define BIPC_PRIV_PFX_NMTX  "/bipc_nmtx_"
+#define BIPC_PRIV_PFX_NCOND "/bipc_ncnd_"
+#define BIPC_PRIV_PFX_NRW   "/bipc_nrwl_"
 
 typedef struct bi_nmtx_blk {
     uint32_t     init_state;
@@ -1427,22 +1427,22 @@ typedef struct bi_nrw_blk {
 BIPC_API bool bipc_named_mutex_open(bipc_named_mutex_t *nm, bipc_open_mode_t mode, const char *name, int *out_err) {
     if (!nm || !name) { bi_set_err(out_err, EINVAL); return false; }
     bool created = false;
-    if (!bi_open_or_create_shm_block(&nm->shm, &nm->reg, mode, BI_PFX_NMTX, name,
+    if (!bipc_priv_open_or_create_shm_block(&nm->shm, &nm->reg, mode, BIPC_PRIV_PFX_NMTX, name,
                                      sizeof(bi_nmtx_blk_t), &created, out_err)) {
         return false;
     }
     bi_nmtx_blk_t *blk = (bi_nmtx_blk_t *)bipc_mapped_region_addr(&nm->reg);
     if (created) {
         if (!bipc_mutex_init(&blk->mtx, out_err)) {
-            bi_atomic_store_u32(&blk->init_state, BI_INIT_FAILED);
+            bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_FAILED);
             (void)bipc_named_mutex_remove(name);
             bipc_named_mutex_close(nm);
             return false;
         }
-        bi_atomic_store_u32(&blk->init_state, BI_INIT_DONE);
+        bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_DONE);
         return true;
     }
-    if (!bi_wait_for_init(&blk->init_state, out_err)) {
+    if (!bipc_priv_wait_for_init(&blk->init_state, out_err)) {
         bipc_named_mutex_close(nm);
         return false;
     }
@@ -1466,7 +1466,7 @@ BIPC_API void bipc_named_mutex_close(bipc_named_mutex_t *nm) {
 }
 
 BIPC_API bool bipc_named_mutex_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name(BI_PFX_NMTX, name);
+    char *pname = bipc_priv_make_posix_ipc_name(BIPC_PRIV_PFX_NMTX, name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);
@@ -1476,22 +1476,22 @@ BIPC_API bool bipc_named_mutex_remove(const char *name) {
 BIPC_API bool bipc_named_cond_open(bipc_named_cond_t *nc, bipc_open_mode_t mode, const char *name, int *out_err) {
     if (!nc || !name) { bi_set_err(out_err, EINVAL); return false; }
     bool created = false;
-    if (!bi_open_or_create_shm_block(&nc->shm, &nc->reg, mode, BI_PFX_NCOND, name,
+    if (!bipc_priv_open_or_create_shm_block(&nc->shm, &nc->reg, mode, BIPC_PRIV_PFX_NCOND, name,
                                      sizeof(bi_ncond_blk_t), &created, out_err)) {
         return false;
     }
     bi_ncond_blk_t *blk = (bi_ncond_blk_t *)bipc_mapped_region_addr(&nc->reg);
     if (created) {
         if (!bipc_cond_init(&blk->cond, out_err)) {
-            bi_atomic_store_u32(&blk->init_state, BI_INIT_FAILED);
+            bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_FAILED);
             (void)bipc_named_cond_remove(name);
             bipc_named_cond_close(nc);
             return false;
         }
-        bi_atomic_store_u32(&blk->init_state, BI_INIT_DONE);
+        bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_DONE);
         return true;
     }
-    if (!bi_wait_for_init(&blk->init_state, out_err)) {
+    if (!bipc_priv_wait_for_init(&blk->init_state, out_err)) {
         bipc_named_cond_close(nc);
         return false;
     }
@@ -1515,7 +1515,7 @@ BIPC_API void bipc_named_cond_close(bipc_named_cond_t *nc) {
     bipc_shm_close(&nc->shm);
 }
 BIPC_API bool bipc_named_cond_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name(BI_PFX_NCOND, name);
+    char *pname = bipc_priv_make_posix_ipc_name(BIPC_PRIV_PFX_NCOND, name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);
@@ -1525,22 +1525,22 @@ BIPC_API bool bipc_named_cond_remove(const char *name) {
 BIPC_API bool bipc_named_sharable_mutex_open(bipc_named_sharable_mutex_t *nrw, bipc_open_mode_t mode, const char *name, int *out_err) {
     if (!nrw || !name) { bi_set_err(out_err, EINVAL); return false; }
     bool created = false;
-    if (!bi_open_or_create_shm_block(&nrw->shm, &nrw->reg, mode, BI_PFX_NRW, name,
+    if (!bipc_priv_open_or_create_shm_block(&nrw->shm, &nrw->reg, mode, BIPC_PRIV_PFX_NRW, name,
                                      sizeof(bi_nrw_blk_t), &created, out_err)) {
         return false;
     }
     bi_nrw_blk_t *blk = (bi_nrw_blk_t *)bipc_mapped_region_addr(&nrw->reg);
     if (created) {
         if (!bipc_sharable_mutex_init(&blk->rw, out_err)) {
-            bi_atomic_store_u32(&blk->init_state, BI_INIT_FAILED);
+            bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_FAILED);
             (void)bipc_named_sharable_mutex_remove(name);
             bipc_named_sharable_mutex_close(nrw);
             return false;
         }
-        bi_atomic_store_u32(&blk->init_state, BI_INIT_DONE);
+        bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_DONE);
         return true;
     }
-    if (!bi_wait_for_init(&blk->init_state, out_err)) {
+    if (!bipc_priv_wait_for_init(&blk->init_state, out_err)) {
         bipc_named_sharable_mutex_close(nrw);
         return false;
     }
@@ -1565,7 +1565,7 @@ BIPC_API void bipc_named_sharable_mutex_close(bipc_named_sharable_mutex_t *nrw) 
     bipc_shm_close(&nrw->shm);
 }
 BIPC_API bool bipc_named_sharable_mutex_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name(BI_PFX_NRW, name);
+    char *pname = bipc_priv_make_posix_ipc_name(BIPC_PRIV_PFX_NRW, name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);
@@ -1584,7 +1584,7 @@ BIPC_API bool bipc_named_sem_open(
     ns->sem = SEM_FAILED;
     ns->sem_name = NULL;
 
-    char *pname = bi_make_posix_ipc_name("/", name);
+    char *pname = bipc_priv_make_posix_ipc_name("/", name);
     if (!pname) { bi_set_err(out_err, EINVAL); return false; }
 
     sem_t *s = SEM_FAILED;
@@ -1634,7 +1634,7 @@ BIPC_API void bipc_named_sem_close(bipc_named_sem_t *ns) {
     ns->sem_name = NULL;
 }
 BIPC_API bool bipc_named_sem_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name("/", name);
+    char *pname = bipc_priv_make_posix_ipc_name("/", name);
     if (!pname) return false;
     bool ok = (sem_unlink(pname) == 0);
     free(pname);
@@ -1742,13 +1742,13 @@ BIPC_API void bipc_file_lock_close(bipc_file_lock_t *fl) {
  */
 
 
-#define BI_SEG_MAGIC   0x4249504353454731ULL /* "BIPCSEG1" */
-#define BI_BLK_MAGIC   0x424C4B21u           /* "BLK!"     */
-#define BI_ALIGN       16u
-#define BI_MIN_SEG_SZ  4096u
+#define BIPC_PRIV_SEG_MAGIC   0x4249504353454731ULL /* "BIPCSEG1" */
+#define BIPC_PRIV_BLK_MAGIC   0x424C4B21u           /* "BLK!"     */
+#define BIPC_PRIV_ALIGN       16u
+#define BIPC_PRIV_MIN_SEG_SZ  4096u
 
 static inline size_t bi_align16(size_t n) {
-    return (n + (BI_ALIGN - 1u)) & ~(size_t)(BI_ALIGN - 1u);
+    return (n + (BIPC_PRIV_ALIGN - 1u)) & ~(size_t)(BIPC_PRIV_ALIGN - 1u);
 }
 
 typedef struct bi_seg_hdr {
@@ -1780,9 +1780,9 @@ typedef struct bi_named_rec {
     size_t count;
 } bi_named_rec_t;
 
-#define BI_SEG_HDR_SIZE bi_align16(sizeof(bi_seg_hdr_t))
-#define BI_BLK_HDR_SIZE bi_align16(sizeof(bi_blk_hdr_t))
-#define BI_MIN_SPLIT    (BI_BLK_HDR_SIZE + BI_ALIGN)
+#define BIPC_PRIV_SEG_HDR_SIZE bi_align16(sizeof(bi_seg_hdr_t))
+#define BIPC_PRIV_BLK_HDR_SIZE bi_align16(sizeof(bi_blk_hdr_t))
+#define BIPC_PRIV_MIN_SPLIT    (BIPC_PRIV_BLK_HDR_SIZE + BIPC_PRIV_ALIGN)
 
 static inline bi_seg_hdr_t *bi_seg_hdr(const bipc_managed_segment_t *seg) {
     if (!seg || !seg->region.user_addr) return NULL;
@@ -1803,16 +1803,16 @@ static inline bi_blk_hdr_t *bi_blk_at(bi_seg_hdr_t *hdr, size_t off) {
 static size_t bi_raw_alloc_locked(bi_seg_hdr_t *hdr, size_t payload_bytes) {
     if (payload_bytes == 0) payload_bytes = 1u;
     size_t aligned_payload = bi_align16(payload_bytes);
-    if (aligned_payload > SIZE_MAX - BI_BLK_HDR_SIZE) return 0;
-    size_t need = BI_BLK_HDR_SIZE + aligned_payload;
+    if (aligned_payload > SIZE_MAX - BIPC_PRIV_BLK_HDR_SIZE) return 0;
+    size_t need = BIPC_PRIV_BLK_HDR_SIZE + aligned_payload;
 
     size_t best_off = 0;
     size_t best_sz  = SIZE_MAX;
 
     size_t off = hdr->first_block_off;
-    while (off >= hdr->first_block_off && off + BI_BLK_HDR_SIZE <= hdr->total_size) {
+    while (off >= hdr->first_block_off && off + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
         bi_blk_hdr_t *blk = bi_blk_at(hdr, off);
-        if (blk->magic != BI_BLK_MAGIC || blk->total_bytes < BI_BLK_HDR_SIZE) {
+        if (blk->magic != BIPC_PRIV_BLK_MAGIC || blk->total_bytes < BIPC_PRIV_BLK_HDR_SIZE) {
             return 0; /* Corrupted heap */
         }
         if (blk->is_free && blk->total_bytes >= need) {
@@ -1828,7 +1828,7 @@ static size_t bi_raw_alloc_locked(bi_seg_hdr_t *hdr, size_t payload_bytes) {
     if (best_off == 0) return 0;
 
     bi_blk_hdr_t *chosen = bi_blk_at(hdr, best_off);
-    if (chosen->total_bytes >= need + BI_MIN_SPLIT) {
+    if (chosen->total_bytes >= need + BIPC_PRIV_MIN_SPLIT) {
         size_t rem_off = best_off + need;
         size_t rem_sz  = chosen->total_bytes - need;
 
@@ -1836,13 +1836,13 @@ static size_t bi_raw_alloc_locked(bi_seg_hdr_t *hdr, size_t payload_bytes) {
         rem->total_bytes = rem_sz;
         rem->prev_off    = best_off;
         rem->is_free     = 1u;
-        rem->magic       = BI_BLK_MAGIC;
+        rem->magic       = BIPC_PRIV_BLK_MAGIC;
         rem->pad_align   = 0;
 
         chosen->total_bytes = need;
 
         size_t after_off = rem_off + rem_sz;
-        if (after_off + BI_BLK_HDR_SIZE <= hdr->total_size) {
+        if (after_off + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
             bi_blk_at(hdr, after_off)->prev_off = rem_off;
         } else {
             hdr->last_block_off = rem_off;
@@ -1850,30 +1850,30 @@ static size_t bi_raw_alloc_locked(bi_seg_hdr_t *hdr, size_t payload_bytes) {
     }
 
     chosen->is_free = 0;
-    return best_off + BI_BLK_HDR_SIZE;
+    return best_off + BIPC_PRIV_BLK_HDR_SIZE;
 }
 
 static bool bi_raw_free_locked(bi_seg_hdr_t *hdr, size_t payload_off) {
-    if (payload_off < hdr->first_block_off + BI_BLK_HDR_SIZE ||
+    if (payload_off < hdr->first_block_off + BIPC_PRIV_BLK_HDR_SIZE ||
         payload_off > hdr->total_size) {
         return false;
     }
-    size_t blk_off = payload_off - BI_BLK_HDR_SIZE;
+    size_t blk_off = payload_off - BIPC_PRIV_BLK_HDR_SIZE;
     bi_blk_hdr_t *blk = bi_blk_at(hdr, blk_off);
-    if (blk->magic != BI_BLK_MAGIC || blk->is_free) {
+    if (blk->magic != BIPC_PRIV_BLK_MAGIC || blk->is_free) {
         return false;
     }
     blk->is_free = 1u;
 
     /* Coalesce with physical right neighbor if free */
     size_t right_off = blk_off + blk->total_bytes;
-    if (right_off + BI_BLK_HDR_SIZE <= hdr->total_size) {
+    if (right_off + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
         bi_blk_hdr_t *right = bi_blk_at(hdr, right_off);
-        if (right->magic == BI_BLK_MAGIC && right->is_free) {
+        if (right->magic == BIPC_PRIV_BLK_MAGIC && right->is_free) {
             right->magic = 0;
             blk->total_bytes += right->total_bytes;
             size_t after_right = blk_off + blk->total_bytes;
-            if (after_right + BI_BLK_HDR_SIZE <= hdr->total_size) {
+            if (after_right + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
                 bi_blk_at(hdr, after_right)->prev_off = blk_off;
             } else {
                 hdr->last_block_off = blk_off;
@@ -1885,11 +1885,11 @@ static bool bi_raw_free_locked(bi_seg_hdr_t *hdr, size_t payload_off) {
     if (blk_off != hdr->first_block_off) {
         size_t left_off = blk->prev_off;
         bi_blk_hdr_t *left = bi_blk_at(hdr, left_off);
-        if (left->magic == BI_BLK_MAGIC && left->is_free) {
+        if (left->magic == BIPC_PRIV_BLK_MAGIC && left->is_free) {
             blk->magic = 0;
             left->total_bytes += blk->total_bytes;
             size_t after_blk = left_off + left->total_bytes;
-            if (after_blk + BI_BLK_HDR_SIZE <= hdr->total_size) {
+            if (after_blk + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
                 bi_blk_at(hdr, after_blk)->prev_off = left_off;
             } else {
                 hdr->last_block_off = left_off;
@@ -1900,35 +1900,35 @@ static bool bi_raw_free_locked(bi_seg_hdr_t *hdr, size_t payload_off) {
 }
 
 static bool bi_init_fresh_segment(bi_seg_hdr_t *hdr, size_t total_size, int *out_err) {
-    memset(hdr, 0, BI_SEG_HDR_SIZE);
-    hdr->magic = BI_SEG_MAGIC;
+    memset(hdr, 0, BIPC_PRIV_SEG_HDR_SIZE);
+    hdr->magic = BIPC_PRIV_SEG_MAGIC;
     hdr->total_size = total_size;
-    hdr->first_block_off = BI_SEG_HDR_SIZE;
-    hdr->last_block_off  = BI_SEG_HDR_SIZE;
+    hdr->first_block_off = BIPC_PRIV_SEG_HDR_SIZE;
+    hdr->last_block_off  = BIPC_PRIV_SEG_HDR_SIZE;
     hdr->named_head_off  = 0;
     hdr->num_named       = 0;
     hdr->active_allocs   = 0;
 
     if (!bipc_mutex_init(&hdr->lock, out_err)) {
-        bi_atomic_store_u32(&hdr->init_state, BI_INIT_FAILED);
+        bi_atomic_store_u32(&hdr->init_state, BIPC_PRIV_INIT_FAILED);
         return false;
     }
 
     bi_blk_hdr_t *first = bi_blk_at(hdr, hdr->first_block_off);
-    first->total_bytes = total_size - BI_SEG_HDR_SIZE;
+    first->total_bytes = total_size - BIPC_PRIV_SEG_HDR_SIZE;
     first->prev_off    = 0;
     first->is_free     = 1u;
-    first->magic       = BI_BLK_MAGIC;
+    first->magic       = BIPC_PRIV_BLK_MAGIC;
     first->pad_align   = 0;
 
-    bi_atomic_store_u32(&hdr->init_state, BI_INIT_DONE);
+    bi_atomic_store_u32(&hdr->init_state, BIPC_PRIV_INIT_DONE);
     return true;
 }
 
 static void bi_extend_segment_locked(bi_seg_hdr_t *hdr, size_t new_total_size) {
     size_t old_total = hdr->total_size;
     size_t extra = new_total_size - old_total;
-    if (extra < BI_MIN_SPLIT) return;
+    if (extra < BIPC_PRIV_MIN_SPLIT) return;
 
     bi_blk_hdr_t *last = bi_blk_at(hdr, hdr->last_block_off);
     hdr->total_size = new_total_size;
@@ -1940,7 +1940,7 @@ static void bi_extend_segment_locked(bi_seg_hdr_t *hdr, size_t new_total_size) {
         nb->total_bytes = extra;
         nb->prev_off    = hdr->last_block_off;
         nb->is_free     = 1u;
-        nb->magic       = BI_BLK_MAGIC;
+        nb->magic       = BIPC_PRIV_BLK_MAGIC;
         nb->pad_align   = 0;
         hdr->last_block_off = new_blk_off;
     }
@@ -1966,9 +1966,9 @@ BIPC_API bool bipc_managed_shm_open(
     bipc_mapped_region_init(&seg->region);
     seg->is_file_backed = false;
 
-    size_t aligned_sz = bi_align16(size < BI_MIN_SEG_SZ ? BI_MIN_SEG_SZ : size);
+    size_t aligned_sz = bi_align16(size < BIPC_PRIV_MIN_SEG_SZ ? BIPC_PRIV_MIN_SEG_SZ : size);
     bool created = false;
-    if (!bi_open_or_create_shm_block(&seg->shm, &seg->region, mode, "/", name,
+    if (!bipc_priv_open_or_create_shm_block(&seg->shm, &seg->region, mode, "/", name,
                                      aligned_sz, &created, out_err)) {
         return false;
     }
@@ -1983,7 +1983,7 @@ BIPC_API bool bipc_managed_shm_open(
         return true;
     }
 
-    if (!bi_wait_for_init(&hdr->init_state, out_err) || hdr->magic != BI_SEG_MAGIC) {
+    if (!bipc_priv_wait_for_init(&hdr->init_state, out_err) || hdr->magic != BIPC_PRIV_SEG_MAGIC) {
         if (out_err && *out_err == 0) *out_err = EINVAL;
         bipc_managed_close(seg);
         return false;
@@ -2008,7 +2008,7 @@ BIPC_API bool bipc_managed_file_open(
     bipc_mapped_region_init(&seg->region);
     seg->is_file_backed = true;
 
-    size_t aligned_sz = bi_align16(size < BI_MIN_SEG_SZ ? BI_MIN_SEG_SZ : size);
+    size_t aligned_sz = bi_align16(size < BIPC_PRIV_MIN_SEG_SZ ? BIPC_PRIV_MIN_SEG_SZ : size);
     bool created = false;
     int fd = -1;
 
@@ -2073,7 +2073,7 @@ BIPC_API bool bipc_managed_file_open(
         return true;
     }
 
-    if (!bi_wait_for_init(&hdr->init_state, out_err) || hdr->magic != BI_SEG_MAGIC) {
+    if (!bipc_priv_wait_for_init(&hdr->init_state, out_err) || hdr->magic != BIPC_PRIV_SEG_MAGIC) {
         if (out_err && *out_err == 0) *out_err = EINVAL;
         bipc_managed_close(seg);
         return false;
@@ -2093,7 +2093,7 @@ BIPC_API bool bipc_managed_shm_grow(const char *name, size_t extra_bytes, int *o
         bi_set_err(out_err, EINVAL);
         return false;
     }
-    size_t add = bi_align16(extra_bytes < BI_MIN_SPLIT ? BI_MIN_SPLIT : extra_bytes);
+    size_t add = bi_align16(extra_bytes < BIPC_PRIV_MIN_SPLIT ? BIPC_PRIV_MIN_SPLIT : extra_bytes);
     bipc_shm_t shm;
     if (!bipc_shm_open(&shm, BIPC_OPEN_ONLY, name, BIPC_READ_WRITE, out_err)) {
         return false;
@@ -2110,7 +2110,7 @@ BIPC_API bool bipc_managed_shm_grow(const char *name, size_t extra_bytes, int *o
         return false;
     }
     bi_seg_hdr_t *hdr = (bi_seg_hdr_t *)bipc_mapped_region_addr(&reg);
-    if (hdr->magic == BI_SEG_MAGIC && bipc_mutex_lock(&hdr->lock, out_err)) {
+    if (hdr->magic == BIPC_PRIV_SEG_MAGIC && bipc_mutex_lock(&hdr->lock, out_err)) {
         bi_extend_segment_locked(hdr, old_sz + add);
         (void)bipc_mutex_unlock(&hdr->lock, NULL);
     }
@@ -2125,7 +2125,7 @@ BIPC_API bool bipc_managed_file_grow(const char *file_path, size_t extra_bytes, 
         bi_set_err(out_err, EINVAL);
         return false;
     }
-    size_t add = bi_align16(extra_bytes < BI_MIN_SPLIT ? BI_MIN_SPLIT : extra_bytes);
+    size_t add = bi_align16(extra_bytes < BIPC_PRIV_MIN_SPLIT ? BIPC_PRIV_MIN_SPLIT : extra_bytes);
     int fd = open(file_path, O_RDWR);
     if (fd < 0) {
         bi_set_err(out_err, errno);
@@ -2172,11 +2172,11 @@ BIPC_API size_t bipc_managed_get_free_memory(bipc_managed_segment_t *seg) {
 
     size_t free_bytes = 0;
     size_t off = hdr->first_block_off;
-    while (off + BI_BLK_HDR_SIZE <= hdr->total_size) {
+    while (off + BIPC_PRIV_BLK_HDR_SIZE <= hdr->total_size) {
         bi_blk_hdr_t *blk = bi_blk_at(hdr, off);
-        if (blk->magic != BI_BLK_MAGIC) break;
-        if (blk->is_free && blk->total_bytes > BI_BLK_HDR_SIZE) {
-            free_bytes += (blk->total_bytes - BI_BLK_HDR_SIZE);
+        if (blk->magic != BIPC_PRIV_BLK_MAGIC) break;
+        if (blk->is_free && blk->total_bytes > BIPC_PRIV_BLK_HDR_SIZE) {
+            free_bytes += (blk->total_bytes - BIPC_PRIV_BLK_HDR_SIZE);
         }
         off += blk->total_bytes;
     }
@@ -2194,7 +2194,7 @@ BIPC_API bool bipc_managed_all_memory_deallocated(bipc_managed_segment_t *seg) {
 
 BIPC_API bool bipc_managed_check_sanity(bipc_managed_segment_t *seg) {
     bi_seg_hdr_t *hdr = bi_seg_hdr(seg);
-    if (!hdr || hdr->magic != BI_SEG_MAGIC) return false;
+    if (!hdr || hdr->magic != BIPC_PRIV_SEG_MAGIC) return false;
     if (!bipc_mutex_lock(&hdr->lock, NULL)) return false;
 
     bool sane = true;
@@ -2203,9 +2203,9 @@ BIPC_API bool bipc_managed_check_sanity(bipc_managed_segment_t *seg) {
     size_t last_seen = 0;
 
     while (off < hdr->total_size) {
-        if (off + BI_BLK_HDR_SIZE > hdr->total_size) { sane = false; break; }
+        if (off + BIPC_PRIV_BLK_HDR_SIZE > hdr->total_size) { sane = false; break; }
         bi_blk_hdr_t *blk = bi_blk_at(hdr, off);
-        if (blk->magic != BI_BLK_MAGIC || blk->total_bytes < BI_BLK_HDR_SIZE) { sane = false; break; }
+        if (blk->magic != BIPC_PRIV_BLK_MAGIC || blk->total_bytes < BIPC_PRIV_BLK_HDR_SIZE) { sane = false; break; }
         if (off != hdr->first_block_off && blk->prev_off != prev) { sane = false; break; }
         last_seen = off;
         prev = off;
@@ -2502,8 +2502,8 @@ BIPC_API void *bipc_managed_handle_to_ptr(const bipc_managed_segment_t *seg, siz
  */
 
 
-#define BI_MQ_PFX   "/bipc_mq_"
-#define BI_MQ_MAGIC 0x424950434D513031ULL /* "BIPCMQ01" */
+#define BIPC_PRIV_MQ_PFX   "/bipc_mq_"
+#define BIPC_PRIV_MQ_MAGIC 0x424950434D513031ULL /* "BIPCMQ01" */
 
 typedef struct bi_mq_slot_hdr {
     unsigned int priority;
@@ -2589,7 +2589,7 @@ BIPC_API bool bipc_mq_open(
     size_t total_size  = (mode == BIPC_OPEN_ONLY) ? 0 : (slots_off + max_num_msg * slot_stride);
 
     bool created = false;
-    if (!bi_open_or_create_shm_block(&mq->shm, &mq->reg, mode, BI_MQ_PFX, name,
+    if (!bipc_priv_open_or_create_shm_block(&mq->shm, &mq->reg, mode, BIPC_PRIV_MQ_PFX, name,
                                      total_size, &created, out_err)) {
         return false;
     }
@@ -2597,7 +2597,7 @@ BIPC_API bool bipc_mq_open(
     bi_mq_hdr_t *h = bi_mq_hdr(mq);
     if (created) {
         memset(h, 0, heap_off);
-        h->magic        = BI_MQ_MAGIC;
+        h->magic        = BIPC_PRIV_MQ_MAGIC;
         h->max_num_msg  = max_num_msg;
         h->max_msg_size = max_msg_size;
         h->slot_stride  = slot_stride;
@@ -2616,16 +2616,16 @@ BIPC_API bool bipc_mq_open(
         if (!bipc_mutex_init(&h->mtx, out_err) ||
             !bipc_cond_init(&h->cond_not_empty, out_err) ||
             !bipc_cond_init(&h->cond_not_full, out_err)) {
-            bi_atomic_store_u32(&h->init_state, BI_INIT_FAILED);
+            bi_atomic_store_u32(&h->init_state, BIPC_PRIV_INIT_FAILED);
             (void)bipc_mq_remove(name);
             bipc_mq_close(mq);
             return false;
         }
-        bi_atomic_store_u32(&h->init_state, BI_INIT_DONE);
+        bi_atomic_store_u32(&h->init_state, BIPC_PRIV_INIT_DONE);
         return true;
     }
 
-    if (!bi_wait_for_init(&h->init_state, out_err) || h->magic != BI_MQ_MAGIC) {
+    if (!bipc_priv_wait_for_init(&h->init_state, out_err) || h->magic != BIPC_PRIV_MQ_MAGIC) {
         if (out_err && *out_err == 0) *out_err = EINVAL;
         bipc_mq_close(mq);
         return false;
@@ -2852,7 +2852,7 @@ BIPC_API void bipc_mq_close(bipc_mq_t *mq) {
 }
 
 BIPC_API bool bipc_mq_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name(BI_MQ_PFX, name);
+    char *pname = bipc_priv_make_posix_ipc_name(BIPC_PRIV_MQ_PFX, name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);

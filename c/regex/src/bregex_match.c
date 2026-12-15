@@ -10,9 +10,9 @@
 
 #include "bregex_internal.h"
 
-#define BR_MAX_STACK_FRAMES  524288u
-#define BR_DEFAULT_BASE_OPS  200000u
-#define BR_DEFAULT_MAX_OPS   10000000u
+#define BREGEX_PRIV_MAX_STACK_FRAMES  524288u
+#define BREGEX_PRIV_DEFAULT_BASE_OPS  200000u
+#define BREGEX_PRIV_DEFAULT_MAX_OPS   10000000u
 
 typedef enum br_frame_type {
     BR_FRAME_NOP = 0,
@@ -40,7 +40,7 @@ typedef struct br_frame {
             bool        is_alt; /* True for '|' branch, false for quantifier choice */
         } choice;
         struct {
-            int32_t     mark_kind;       /* BR_MARK_ATOMIC / POS_LA / NEG_LA / POS_LB / NEG_LB */
+            int32_t     mark_kind;       /* BREGEX_PRIV_MARK_ATOMIC / POS_LA / NEG_LA / POS_LB / NEG_LB */
             uint32_t    startmark_state; /* State index of opening STARTMARK                   */
             uint32_t    after_state;     /* State after matching ENDMARK                       */
             const char *origin_pos;      /* Cursor position when lookaround was entered        */
@@ -103,12 +103,12 @@ typedef struct br_vm {
 
 static bool br_vm_push(br_vm_t *vm, br_frame_t f) {
     if (vm->sp == vm->stack_cap) {
-        if (vm->stack_cap >= BR_MAX_STACK_FRAMES) {
+        if (vm->stack_cap >= BREGEX_PRIV_MAX_STACK_FRAMES) {
             vm->runtime_err = BREGEX_ERR_STACK;
             return false;
         }
         size_t new_cap = vm->stack_cap ? vm->stack_cap * 2u : 128u;
-        if (new_cap > BR_MAX_STACK_FRAMES) new_cap = BR_MAX_STACK_FRAMES;
+        if (new_cap > BREGEX_PRIV_MAX_STACK_FRAMES) new_cap = BREGEX_PRIV_MAX_STACK_FRAMES;
         br_frame_t *ns = (br_frame_t *)realloc(vm->stack, new_cap * sizeof(br_frame_t));
         if (!ns) {
             vm->runtime_err = BREGEX_ERR_SPACE;
@@ -193,8 +193,8 @@ static bool br_vm_backtrack(br_vm_t *vm, uint32_t *out_state, const char **out_p
                 }
                 return true;
             case BR_FRAME_BARRIER:
-                if (f.u.barrier.mark_kind == BR_MARK_NEG_LOOKAHEAD ||
-                    f.u.barrier.mark_kind == BR_MARK_NEG_LOOKBEHIND) {
+                if (f.u.barrier.mark_kind == BREGEX_PRIV_MARK_NEG_LOOKAHEAD ||
+                    f.u.barrier.mark_kind == BREGEX_PRIV_MARK_NEG_LOOKBEHIND) {
                     /* Inner negative lookaround failed to match => negative assertion SUCCEEDS! */
                     *out_state = f.u.barrier.after_state;
                     *out_pos = f.u.barrier.origin_pos;
@@ -226,7 +226,7 @@ static const bregex_sub_match_t *br_find_matched_named(const br_vm_t *vm, uint32
 
 /* Boundary helpers respecting BREGEX_MATCH_PREV_AVAIL and NOT_BOL/EOL/BOW/EOW */
 static bool br_at_bol(const br_vm_t *vm, const char *cur, uint32_t mods) {
-    bool single_line = ((mods & BR_MOD_NO_M) != 0) || ((vm->flags & BREGEX_MATCH_SINGLE_LINE) != 0);
+    bool single_line = ((mods & BREGEX_PRIV_MOD_NO_M) != 0) || ((vm->flags & BREGEX_MATCH_SINGLE_LINE) != 0);
     if (cur == vm->base && !(vm->flags & BREGEX_MATCH_PREV_AVAIL)) {
         return (vm->flags & BREGEX_MATCH_NOT_BOL) == 0;
     }
@@ -239,7 +239,7 @@ static bool br_at_bol(const br_vm_t *vm, const char *cur, uint32_t mods) {
 }
 
 static bool br_at_eol(const br_vm_t *vm, const char *cur, uint32_t mods) {
-    bool single_line = ((mods & BR_MOD_NO_M) != 0) || ((vm->flags & BREGEX_MATCH_SINGLE_LINE) != 0);
+    bool single_line = ((mods & BREGEX_PRIV_MOD_NO_M) != 0) || ((vm->flags & BREGEX_MATCH_SINGLE_LINE) != 0);
     if (cur == vm->last) {
         return (vm->flags & BREGEX_MATCH_NOT_EOL) == 0;
     }
@@ -360,7 +360,7 @@ static bool br_vm_run_at(br_vm_t *vm, const char *attempt_start) {
             case BR_STATE_LITERAL: {
                 const char *lit = re->lit_pool + s->u.lit.offset;
                 uint32_t len = s->u.lit.length;
-                bool icase = (s->mods & BR_MOD_ICASE) != 0;
+                bool icase = (s->mods & BREGEX_PRIV_MOD_ICASE) != 0;
                 size_t avail = (size_t)(vm->last - cur);
 
                 if (avail < (size_t)len) {
@@ -414,7 +414,7 @@ static bool br_vm_run_at(br_vm_t *vm, const char *attempt_start) {
                     break;
                 }
                 unsigned char c = (unsigned char)*cur;
-                bool allow_nl = ((s->mods & BR_MOD_S) != 0) &&
+                bool allow_nl = ((s->mods & BREGEX_PRIV_MOD_S) != 0) &&
                                 !(vm->flags & BREGEX_MATCH_NOT_DOT_NEWLINE);
                 if (c == '\n' && !allow_nl) {
                     failed = true;
@@ -459,7 +459,7 @@ static bool br_vm_run_at(br_vm_t *vm, const char *attempt_start) {
                     pc = s->next;
                     continue;
                 }
-                if (gid == BR_MARK_NONCAP) {
+                if (gid == BREGEX_PRIV_MARK_NONCAP) {
                     pc = s->next;
                     continue;
                 }
@@ -485,7 +485,7 @@ static bool br_vm_run_at(br_vm_t *vm, const char *attempt_start) {
                     pc = s->next;
                     continue;
                 }
-                if (gid == BR_MARK_NONCAP) {
+                if (gid == BREGEX_PRIV_MARK_NONCAP) {
                     pc = s->next;
                     continue;
                 }
@@ -506,7 +506,7 @@ static bool br_vm_run_at(br_vm_t *vm, const char *attempt_start) {
                 }
 
                 const char *origin_pos = vm->stack[b_idx].u.barrier.origin_pos;
-                if (gid == BR_MARK_POS_LOOKBEHIND || gid == BR_MARK_NEG_LOOKBEHIND) {
+                if (gid == BREGEX_PRIV_MARK_POS_LOOKBEHIND || gid == BREGEX_PRIV_MARK_NEG_LOOKBEHIND) {
                     /* Lookbehind branch must finish right at origin_pos */
                     if (cur != origin_pos) {
                         failed = true;
@@ -514,7 +514,7 @@ static bool br_vm_run_at(br_vm_t *vm, const char *attempt_start) {
                     }
                 }
 
-                if (gid == BR_MARK_ATOMIC || gid == BR_MARK_POS_LOOKAHEAD || gid == BR_MARK_POS_LOOKBEHIND) {
+                if (gid == BREGEX_PRIV_MARK_ATOMIC || gid == BREGEX_PRIV_MARK_POS_LOOKAHEAD || gid == BREGEX_PRIV_MARK_POS_LOOKBEHIND) {
                     /* Commit all choices inside atomic/lookahead/lookbehind while preserving UNDO_* */
                     for (size_t k = (size_t)b_idx; k < vm->sp; ++k) {
                         if (vm->stack[k].type == BR_FRAME_CHOICE ||
@@ -522,7 +522,7 @@ static bool br_vm_run_at(br_vm_t *vm, const char *attempt_start) {
                             vm->stack[k].type = BR_FRAME_NOP;
                         }
                     }
-                    if (gid == BR_MARK_POS_LOOKAHEAD || gid == BR_MARK_POS_LOOKBEHIND) {
+                    if (gid == BREGEX_PRIV_MARK_POS_LOOKAHEAD || gid == BREGEX_PRIV_MARK_POS_LOOKBEHIND) {
                         cur = origin_pos;
                     }
                     pc = s->next;
@@ -670,7 +670,7 @@ static bool br_vm_run_at(br_vm_t *vm, const char *attempt_start) {
 
                 size_t blen = (size_t)(sub->second - sub->first);
                 size_t avail = (size_t)(vm->last - cur);
-                bool icase = (s->mods & BR_MOD_ICASE) != 0;
+                bool icase = (s->mods & BREGEX_PRIV_MOD_ICASE) != 0;
 
                 if (avail < blen) {
                     if (vm->track_partial && blen > 0) {
@@ -979,13 +979,13 @@ BREGEX_INTERNAL bool bregex_exec_internal(
     if (re->max_states > 0) {
         vm.max_steps = re->max_states;
     } else {
-        size_t est = BR_DEFAULT_BASE_OPS + input_len * 64u;
+        size_t est = BREGEX_PRIV_DEFAULT_BASE_OPS + input_len * 64u;
         if (input_len < 4096u) {
             est += input_len * input_len * 4u;
         } else {
-            est = BR_DEFAULT_MAX_OPS;
+            est = BREGEX_PRIV_DEFAULT_MAX_OPS;
         }
-        if (est > BR_DEFAULT_MAX_OPS) est = BR_DEFAULT_MAX_OPS;
+        if (est > BREGEX_PRIV_DEFAULT_MAX_OPS) est = BREGEX_PRIV_DEFAULT_MAX_OPS;
         vm.max_steps = est;
     }
 

@@ -20,7 +20,7 @@ BIPC_API size_t bipc_get_page_size(void) {
     return (ps > 0) ? (size_t)ps : 4096u;
 }
 
-BIPC_INTERNAL char *bi_make_posix_ipc_name(const char *prefix, const char *name) {
+BIPC_INTERNAL char *bipc_priv_make_posix_ipc_name(const char *prefix, const char *name) {
     if (!name || name[0] == '\0') return NULL;
     while (*name == '/') name++;
     if (*name == '\0') return NULL;
@@ -63,7 +63,7 @@ BIPC_API bool bipc_shm_open(
     }
     bipc_shm_init(shm);
 
-    char *pname = bi_make_posix_ipc_name("/", name);
+    char *pname = bipc_priv_make_posix_ipc_name("/", name);
     if (!pname) {
         bi_set_err(out_err, EINVAL);
         return false;
@@ -133,7 +133,7 @@ BIPC_API void bipc_shm_close(bipc_shm_t *shm) {
 }
 
 BIPC_API bool bipc_shm_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name("/", name);
+    char *pname = bipc_priv_make_posix_ipc_name("/", name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);
@@ -373,7 +373,7 @@ BIPC_API void bipc_mapped_region_unmap(bipc_mapped_region_t *reg) {
 /* -------------------------------------------------------------------------
  * Race-Free OPEN_OR_CREATE Shared Block Helper (used by named sync, managed, mq)
  * ------------------------------------------------------------------------- */
-BIPC_INTERNAL bool bi_open_or_create_shm_block(
+BIPC_INTERNAL bool bipc_priv_open_or_create_shm_block(
     bipc_shm_t           *shm,
     bipc_mapped_region_t *reg,
     bipc_open_mode_t      mode,
@@ -387,7 +387,7 @@ BIPC_INTERNAL bool bi_open_or_create_shm_block(
     bipc_shm_init(shm);
     bipc_mapped_region_init(reg);
 
-    char *pname = bi_make_posix_ipc_name(prefix, name);
+    char *pname = bipc_priv_make_posix_ipc_name(prefix, name);
     if (!pname) {
         bi_set_err(out_err, EINVAL);
         return false;
@@ -451,14 +451,14 @@ BIPC_INTERNAL bool bi_open_or_create_shm_block(
     return true;
 }
 
-BIPC_INTERNAL bool bi_wait_for_init(const uint32_t *init_state, int *out_err) {
+BIPC_INTERNAL bool bipc_priv_wait_for_init(const uint32_t *init_state, int *out_err) {
     for (int tries = 0; tries < 25000; ++tries) {
         uint32_t st = bi_atomic_load_u32(init_state);
-        if (st == BI_INIT_DONE) {
+        if (st == BIPC_PRIV_INIT_DONE) {
             bi_set_err(out_err, 0);
             return true;
         }
-        if (st == BI_INIT_FAILED) {
+        if (st == BIPC_PRIV_INIT_FAILED) {
             bi_set_err(out_err, EIO);
             return false;
         }

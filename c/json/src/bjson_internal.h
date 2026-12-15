@@ -66,11 +66,11 @@ static inline uint64_t bj_hash_str(const char *s, size_t len) {
 }
 
 /* Internal string helpers (`bjson_string_t`) */
-BJSON_INTERNAL bool bj_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const char *src, size_t len);
-BJSON_INTERNAL void bj_str_destroy(bjson_alloc_t *a, bjson_string_t *s);
+BJSON_INTERNAL bool bjson_priv_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const char *src, size_t len);
+BJSON_INTERNAL void bjson_priv_str_destroy(bjson_alloc_t *a, bjson_string_t *s);
 
 /* Internal error formatter */
-BJSON_INTERNAL void bj_set_error(
+BJSON_INTERNAL void bjson_priv_set_error(
     bjson_error_t   *err,
     bjson_err_code_t code,
     size_t           offset,

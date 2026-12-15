@@ -10,8 +10,8 @@
 
 #include "bipc_internal.h"
 
-#define BI_MQ_PFX   "/bipc_mq_"
-#define BI_MQ_MAGIC 0x424950434D513031ULL /* "BIPCMQ01" */
+#define BIPC_PRIV_MQ_PFX   "/bipc_mq_"
+#define BIPC_PRIV_MQ_MAGIC 0x424950434D513031ULL /* "BIPCMQ01" */
 
 typedef struct bi_mq_slot_hdr {
     unsigned int priority;
@@ -97,7 +97,7 @@ BIPC_API bool bipc_mq_open(
     size_t total_size  = (mode == BIPC_OPEN_ONLY) ? 0 : (slots_off + max_num_msg * slot_stride);
 
     bool created = false;
-    if (!bi_open_or_create_shm_block(&mq->shm, &mq->reg, mode, BI_MQ_PFX, name,
+    if (!bipc_priv_open_or_create_shm_block(&mq->shm, &mq->reg, mode, BIPC_PRIV_MQ_PFX, name,
                                      total_size, &created, out_err)) {
         return false;
     }
@@ -105,7 +105,7 @@ BIPC_API bool bipc_mq_open(
     bi_mq_hdr_t *h = bi_mq_hdr(mq);
     if (created) {
         memset(h, 0, heap_off);
-        h->magic        = BI_MQ_MAGIC;
+        h->magic        = BIPC_PRIV_MQ_MAGIC;
         h->max_num_msg  = max_num_msg;
         h->max_msg_size = max_msg_size;
         h->slot_stride  = slot_stride;
@@ -124,16 +124,16 @@ BIPC_API bool bipc_mq_open(
         if (!bipc_mutex_init(&h->mtx, out_err) ||
             !bipc_cond_init(&h->cond_not_empty, out_err) ||
             !bipc_cond_init(&h->cond_not_full, out_err)) {
-            bi_atomic_store_u32(&h->init_state, BI_INIT_FAILED);
+            bi_atomic_store_u32(&h->init_state, BIPC_PRIV_INIT_FAILED);
             (void)bipc_mq_remove(name);
             bipc_mq_close(mq);
             return false;
         }
-        bi_atomic_store_u32(&h->init_state, BI_INIT_DONE);
+        bi_atomic_store_u32(&h->init_state, BIPC_PRIV_INIT_DONE);
         return true;
     }
 
-    if (!bi_wait_for_init(&h->init_state, out_err) || h->magic != BI_MQ_MAGIC) {
+    if (!bipc_priv_wait_for_init(&h->init_state, out_err) || h->magic != BIPC_PRIV_MQ_MAGIC) {
         if (out_err && *out_err == 0) *out_err = EINVAL;
         bipc_mq_close(mq);
         return false;
@@ -360,7 +360,7 @@ BIPC_API void bipc_mq_close(bipc_mq_t *mq) {
 }
 
 BIPC_API bool bipc_mq_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name(BI_MQ_PFX, name);
+    char *pname = bipc_priv_make_posix_ipc_name(BIPC_PRIV_MQ_PFX, name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);

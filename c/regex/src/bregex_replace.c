@@ -12,7 +12,7 @@
 /* -------------------------------------------------------------------------
  * Dynamic String Buffer
  * ------------------------------------------------------------------------- */
-BREGEX_INTERNAL void br_strbuf_init(bregex_strbuf_t *sb) {
+BREGEX_INTERNAL void bregex_priv_strbuf_init(bregex_strbuf_t *sb) {
     sb->data = NULL;
     sb->len = 0;
     sb->cap = 0;
@@ -35,13 +35,13 @@ static bool br_strbuf_reserve(bregex_strbuf_t *sb, size_t extra) {
     return true;
 }
 
-BREGEX_INTERNAL void br_strbuf_push(bregex_strbuf_t *sb, char c) {
+BREGEX_INTERNAL void bregex_priv_strbuf_push(bregex_strbuf_t *sb, char c) {
     if (!br_strbuf_reserve(sb, 1u)) return;
     sb->data[sb->len++] = c;
     sb->data[sb->len] = '\0';
 }
 
-BREGEX_INTERNAL void br_strbuf_append(bregex_strbuf_t *sb, const char *s, size_t n) {
+BREGEX_INTERNAL void bregex_priv_strbuf_append(bregex_strbuf_t *sb, const char *s, size_t n) {
     if (n == 0) {
         if (!sb->data) br_strbuf_reserve(sb, 0);
         if (sb->data) sb->data[sb->len] = '\0';
@@ -53,7 +53,7 @@ BREGEX_INTERNAL void br_strbuf_append(bregex_strbuf_t *sb, const char *s, size_t
     sb->data[sb->len] = '\0';
 }
 
-BREGEX_INTERNAL char *br_strbuf_detach(bregex_strbuf_t *sb, size_t *out_len) {
+BREGEX_INTERNAL char *bregex_priv_strbuf_detach(bregex_strbuf_t *sb, size_t *out_len) {
     if (sb->oom) {
         free(sb->data);
         sb->data = NULL;
@@ -78,7 +78,7 @@ BREGEX_INTERNAL char *br_strbuf_detach(bregex_strbuf_t *sb, size_t *out_len) {
     return res;
 }
 
-BREGEX_INTERNAL void br_strbuf_free(bregex_strbuf_t *sb) {
+BREGEX_INTERNAL void bregex_priv_strbuf_free(bregex_strbuf_t *sb) {
     free(sb->data);
     sb->data = NULL;
     sb->len = 0;
@@ -212,12 +212,12 @@ static void br_fmt_emit_char(br_fmt_ctx_t *ctx, bregex_strbuf_t *sb, char ch) {
     } else if (ctx->span_case != BR_CASE_NONE) {
         uc = (ctx->span_case == BR_CASE_UPPER) ? br_ascii_toupper(uc) : br_ascii_tolower(uc);
     }
-    br_strbuf_push(sb, (char)uc);
+    bregex_priv_strbuf_push(sb, (char)uc);
 }
 
 static void br_fmt_emit_span(br_fmt_ctx_t *ctx, bregex_strbuf_t *sb, const char *s, size_t n) {
     if (ctx->next_case == BR_CASE_NONE && ctx->span_case == BR_CASE_NONE) {
-        br_strbuf_append(sb, s, n);
+        bregex_priv_strbuf_append(sb, s, n);
         return;
     }
     for (size_t i = 0; i < n; ++i) {
@@ -522,7 +522,7 @@ static void br_append_formatted(
     bregex_match_flag_t           flags)
 {
     if (flags & BREGEX_FORMAT_LITERAL) {
-        br_strbuf_append(sb, fmt, fmt_len);
+        bregex_priv_strbuf_append(sb, fmt, fmt_len);
         return;
     }
 
@@ -531,26 +531,26 @@ static void br_append_formatted(
             char c = fmt[i];
             if (c == '&') {
                 if (m && m->size > 0 && m->subs[0].matched) {
-                    br_strbuf_append(sb, m->subs[0].first, (size_t)(m->subs[0].second - m->subs[0].first));
+                    bregex_priv_strbuf_append(sb, m->subs[0].first, (size_t)(m->subs[0].second - m->subs[0].first));
                 }
             } else if (c == '\\' && i + 1u < fmt_len) {
                 char nc = fmt[++i];
                 if (nc >= '0' && nc <= '9') {
                     size_t idx = (size_t)(nc - '0');
                     if (m && idx < m->size && m->subs[idx].matched) {
-                        br_strbuf_append(sb, m->subs[idx].first, (size_t)(m->subs[idx].second - m->subs[idx].first));
+                        bregex_priv_strbuf_append(sb, m->subs[idx].first, (size_t)(m->subs[idx].second - m->subs[idx].first));
                     }
                 } else if (nc == 'n') {
-                    br_strbuf_push(sb, '\n');
+                    bregex_priv_strbuf_push(sb, '\n');
                 } else if (nc == 't') {
-                    br_strbuf_push(sb, '\t');
+                    bregex_priv_strbuf_push(sb, '\t');
                 } else if (nc == 'r') {
-                    br_strbuf_push(sb, '\r');
+                    bregex_priv_strbuf_push(sb, '\r');
                 } else {
-                    br_strbuf_push(sb, nc);
+                    bregex_priv_strbuf_push(sb, nc);
                 }
             } else {
-                br_strbuf_push(sb, c);
+                bregex_priv_strbuf_push(sb, c);
             }
         }
         return;
@@ -581,9 +581,9 @@ BREGEX_API char *bregex_results_format_n(
         return NULL;
     }
     bregex_strbuf_t sb;
-    br_strbuf_init(&sb);
+    bregex_priv_strbuf_init(&sb);
     br_append_formatted(&sb, m, re, fmt, fmt_len, flags);
-    return br_strbuf_detach(&sb, out_len);
+    return bregex_priv_strbuf_detach(&sb, out_len);
 }
 
 BREGEX_API char *bregex_results_format(
@@ -818,8 +818,8 @@ BREGEX_API char *bregex_replace_n(
     }
 
     bregex_strbuf_t sb;
-    br_strbuf_init(&sb);
-    br_strbuf_append(&sb, "", 0);
+    bregex_priv_strbuf_init(&sb);
+    bregex_priv_strbuf_append(&sb, "", 0);
 
     bool no_copy    = (flags & BREGEX_FORMAT_NO_COPY) != 0;
     bool first_only = (flags & BREGEX_FORMAT_FIRST_ONLY) != 0;
@@ -833,7 +833,7 @@ BREGEX_API char *bregex_replace_n(
     while (bregex_iter_next(&it)) {
         const bregex_match_results_t *m = bregex_iter_current(&it);
         if (!no_copy && m->prefix.second > m->prefix.first) {
-            br_strbuf_append(&sb, m->prefix.first, (size_t)(m->prefix.second - m->prefix.first));
+            bregex_priv_strbuf_append(&sb, m->prefix.first, (size_t)(m->prefix.second - m->prefix.first));
         }
         br_append_formatted(&sb, m, re, fmt, fmt_len, flags);
         last_copied = m->subs[0].second;
@@ -843,11 +843,11 @@ BREGEX_API char *bregex_replace_n(
     }
 
     if (!no_copy && last_copied < str_end) {
-        br_strbuf_append(&sb, last_copied, (size_t)(str_end - last_copied));
+        bregex_priv_strbuf_append(&sb, last_copied, (size_t)(str_end - last_copied));
     }
 
     bregex_iter_free(&it);
-    return br_strbuf_detach(&sb, out_len);
+    return bregex_priv_strbuf_detach(&sb, out_len);
 }
 
 BREGEX_API char *bregex_replace(

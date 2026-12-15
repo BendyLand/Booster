@@ -53,8 +53,11 @@ booster/
     ├── unordered/      # Boost.Unordered 16-way flat/node/concurrent maps & hash (bunord)
     ├── url/            # Boost.URL zero-alloc RFC 3986 URI view, pct-codec & resolver (burl)
     ├── uuid/           # Boost.UUID 128-bit UUIDv4, UUIDv5 (SHA-1) & monotonic UUIDv7 (buuid)
-    ├── Makefile        # Root build & 37-library unity verification runner
-    └── unity_check.c   # 37-header single-TU amalgamation & 37-.so unified link harness
+    ├── API_INDEX.md    # Compact agent-ready cheat-sheet of prefixes, macros, allocators & APIs
+    ├── Makefile        # Parallel 37-module root build, test, dist & -O3/-Wshadow unity runner
+    ├── dist/include/   # Flat export of all 37 single headers + opt-in booster.h umbrella header
+    ├── tests/unity_all.c # 37-header single-TU (-O3 -Wshadow), umbrella & 37-.so link torture test
+    └── tools/export_dist.py # Exporter populating c/dist/include/ and generating booster.h
 ```
 
 > **Note:** `boost_refs/` is strictly read-only reference material and is ignored by Git. All C implementations live under `c/`.
@@ -101,7 +104,7 @@ booster/
 | **URL** (`burl`) | [`c/url`](c/url/README.md) | `c/url/build/libburl.so` | `c/url/single_header/burl.h` | Zero-allocation RFC 3986 URI / URI-reference / origin-form view parser (IPv4/IPv6/IPvFuture/userinfo), lazy query-parameter & path-segment iterators, percent-encoding/decoding, RFC 3986 Section 5.2 reference resolution, and normalization. |
 | **UUID** (`buuid`) | [`c/uuid`](c/uuid/README.md) | `c/uuid/build/libbuuid.so` | `c/uuid/single_header/buuid.h` | 128-bit RFC 4122 / RFC 9562 UUIDv4 (random), UUIDv5 (one-shot & streaming SHA-1 namespace), and monotonic time-ordered UUIDv7, plus canonical/braced/hex/URN string and 16-byte binary conversion. |
 
-## Building & Testing
+## Building, Packaging & Testing
 
 Each library under `c/` is self-contained and follows the same commands:
 
@@ -114,8 +117,15 @@ make clean    # Removes build/
 
 CMake is also supported in each library directory (`cmake -B build_cmake && cmake --build build_cmake`).
 
-To run the **37-Library Root Unity Check** (compiling all 37 single-header amalgamations together in a single `.c` translation unit in both `*_IMPLEMENTATION` and `*_HEADER_ONLY` modes, and linking all 37 `lib*.so` shared libraries into a single binary):
+### Root Parallel Build, Flat `c/dist/` Distribution & Unity Check
+
+From the repository root, [`c/Makefile`](c/Makefile) builds and tests all 37 modules in parallel, populates `c/dist/include/` (all 37 single headers in one flat folder alongside an opt-in `booster.h` umbrella header), and runs the `-std=c11 -O3 -Wall -Wextra -Wpedantic -Wshadow -Werror` 37-way collision torture test:
 
 ```bash
-make -C c unity-test
+make -C c all         # Parallel build of all 37 modules + exports c/dist/include/
+make -C c dist        # Exports all 37 single headers + booster.h to c/dist/include/
+make -C c unity-test  # 37-way -O3 -Wshadow unity build (*_IMPLEMENTATION, *_HEADER_ONLY, booster.h & 37 .so link)
+make -C c test        # Runs all 37 module test suites in parallel + unity-test
 ```
+
+See [`c/API_INDEX.md`](c/API_INDEX.md) for a compact cheat-sheet of every module's prefix, `BOOSTER_ENABLE_*` / `*_IMPLEMENTATION` macros, `booster_alloc_t` PMR support, and main entry-point functions.

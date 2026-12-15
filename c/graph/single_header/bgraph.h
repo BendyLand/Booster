@@ -1135,9 +1135,9 @@ BGRAPH_API bgraph_err_t bgraph_bfs(
 /* =========================================================================
  * 2. Non-Recursive Depth-First Search (`bgraph_dfs_from`, `bgraph_dfs`)
  * ========================================================================= */
-#define BG_COLOR_WHITE 0u
-#define BG_COLOR_GRAY  1u
-#define BG_COLOR_BLACK 2u
+#define BGRAPH_PRIV_COLOR_WHITE 0u
+#define BGRAPH_PRIV_COLOR_GRAY  1u
+#define BGRAPH_PRIV_COLOR_BLACK 2u
 
 typedef struct {
     uint32_t u;
@@ -1177,7 +1177,7 @@ static bgraph_err_t bg_dfs_core(
         return BGRAPH_ERR_OOM;
     }
 
-    memset(color, BG_COLOR_WHITE, (size_t)V);
+    memset(color, BGRAPH_PRIV_COLOR_WHITE, (size_t)V);
     for (uint32_t i = 0; i < V; ++i) {
         par[i] = BGRAPH_INVALID_VERTEX;
         if (out_discover) out_discover[i] = 0;
@@ -1193,9 +1193,9 @@ static bgraph_err_t bg_dfs_core(
     uint32_t root_end   = single_source ? (source + 1u) : V;
 
     for (uint32_t root = root_begin; root < root_end; ++root) {
-        if (color[root] != BG_COLOR_WHITE) continue;
+        if (color[root] != BGRAPH_PRIV_COLOR_WHITE) continue;
 
-        color[root] = BG_COLOR_GRAY;
+        color[root] = BGRAPH_PRIV_COLOR_GRAY;
         ++timer;
         if (out_discover) out_discover[root] = timer;
         if (out_preorder) out_preorder[pre_cnt] = root;
@@ -1212,7 +1212,7 @@ static bgraph_err_t bg_dfs_core(
             uint32_t deg = bg_out_deg(g, u);
 
             if (fr->next_arc >= deg) {
-                color[u] = BG_COLOR_BLACK;
+                color[u] = BGRAPH_PRIV_COLOR_BLACK;
                 ++timer;
                 if (out_finish)    out_finish[u]             = timer;
                 if (out_postorder) out_postorder[post_cnt++] = u;
@@ -1226,9 +1226,9 @@ static bgraph_err_t bg_dfs_core(
             uint32_t arc_idx = fr->next_arc++;
             bg_out_arc(g, u, arc_idx, &v, &w);
 
-            if (color[v] == BG_COLOR_WHITE) {
+            if (color[v] == BGRAPH_PRIV_COLOR_WHITE) {
                 par[v]   = u;
-                color[v] = BG_COLOR_GRAY;
+                color[v] = BGRAPH_PRIV_COLOR_GRAY;
                 ++timer;
                 if (out_discover) out_discover[v] = timer;
                 if (out_preorder) out_preorder[pre_cnt] = v;
@@ -1237,7 +1237,7 @@ static bgraph_err_t bg_dfs_core(
                 st[top].u        = v;
                 st[top].next_arc = 0;
                 top++;
-            } else if (color[v] == BG_COLOR_GRAY) {
+            } else if (color[v] == BGRAPH_PRIV_COLOR_GRAY) {
                 if (is_dir) {
                     if (out_cycle_detected) *out_cycle_detected = true;
                 } else if (u == v || v != par[u]) {

@@ -8,7 +8,7 @@
 /* -------------------------------------------------------------------------
  * Strict UTF-8 Validator (for RFC 6455 TEXT payloads & CLOSE reason strings)
  * ------------------------------------------------------------------------- */
-BBEAST_INTERNAL bool bb_validate_utf8(const uint8_t *data, size_t len) {
+BBEAST_INTERNAL bool bbeast_priv_validate_utf8(const uint8_t *data, size_t len) {
     size_t i = 0;
     while (i < len) {
         uint8_t b0 = data[i];
@@ -352,7 +352,7 @@ BBEAST_API bbeast_err_t bbeast_ws_encode_close(
     if (!bb_ws_is_valid_close_code(close_code)) return BBEAST_ERR_WS_BAD_CLOSE_CODE;
     size_t rlen = reason_utf8 ? strlen(reason_utf8) : 0;
     if (2u + rlen > 125u) return BBEAST_ERR_WS_CONTROL_TOO_LARGE;
-    if (rlen > 0 && !bb_validate_utf8((const uint8_t *)reason_utf8, rlen)) {
+    if (rlen > 0 && !bbeast_priv_validate_utf8((const uint8_t *)reason_utf8, rlen)) {
         return BBEAST_ERR_WS_INVALID_UTF8;
     }
 
@@ -477,7 +477,7 @@ static bbeast_err_t bb_ws_emit_completed_frame(
                 if (!bb_ws_is_valid_close_code(close_code)) {
                     return BBEAST_ERR_WS_BAD_CLOSE_CODE;
                 }
-                if (dec->ctrl_len > 2u && !bb_validate_utf8(dec->ctrl_buf + 2u, dec->ctrl_len - 2u)) {
+                if (dec->ctrl_len > 2u && !bbeast_priv_validate_utf8(dec->ctrl_buf + 2u, dec->ctrl_len - 2u)) {
                     return BBEAST_ERR_WS_INVALID_UTF8;
                 }
             }
@@ -501,7 +501,7 @@ static bbeast_err_t bb_ws_emit_completed_frame(
     if (dec->msg_buf) dec->msg_buf[dec->msg_len] = '\0';
 
     if (final_op == BBEAST_WS_TEXT && dec->msg_len > 0) {
-        if (!bb_validate_utf8(dec->msg_buf, dec->msg_len)) {
+        if (!bbeast_priv_validate_utf8(dec->msg_buf, dec->msg_len)) {
             return BBEAST_ERR_WS_INVALID_UTF8;
         }
     }

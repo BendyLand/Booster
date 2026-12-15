@@ -182,7 +182,7 @@ BJSON_API const char *bjson_err_code_str(bjson_err_code_t code) {
     }
 }
 
-BJSON_INTERNAL void bj_set_error(
+BJSON_INTERNAL void bjson_priv_set_error(
     bjson_error_t   *err,
     bjson_err_code_t code,
     size_t           offset,
@@ -209,7 +209,7 @@ BJSON_INTERNAL void bj_set_error(
 /* -------------------------------------------------------------------------
  * SSO String (`bjson_string_t`)
  * ------------------------------------------------------------------------- */
-BJSON_INTERNAL bool bj_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const char *src, size_t len) {
+BJSON_INTERNAL bool bjson_priv_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const char *src, size_t len) {
     s->len = len;
     if (len <= BJSON_SSO_CAP) {
         s->cap = 0;
@@ -232,7 +232,7 @@ BJSON_INTERNAL bool bj_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const cha
     return true;
 }
 
-BJSON_INTERNAL void bj_str_destroy(bjson_alloc_t *a, bjson_string_t *s) {
+BJSON_INTERNAL void bjson_priv_str_destroy(bjson_alloc_t *a, bjson_string_t *s) {
     if (s->cap > 0 && s->data.ptr) {
         bj_free(a, s->data.ptr, s->cap, 1u);
     }
@@ -252,7 +252,7 @@ BJSON_API const char *bjson_str_cstr(const bjson_string_t *s) {
 static void bj_value_clear_payload(bjson_value_t *v) {
     bjson_alloc_t *a = bj_resolve_alloc(v->alloc);
     if (v->kind == BJSON_KIND_STRING) {
-        bj_str_destroy(a, &v->as.str);
+        bjson_priv_str_destroy(a, &v->as.str);
     } else if (v->kind == BJSON_KIND_ARRAY) {
         for (size_t i = 0; i < v->as.arr.size; ++i) {
             bjson_value_destroy(&v->as.arr.items[i]);
@@ -265,7 +265,7 @@ static void bj_value_clear_payload(bjson_value_t *v) {
         v->as.arr.cap   = 0;
     } else if (v->kind == BJSON_KIND_OBJECT) {
         for (size_t i = 0; i < v->as.obj.size; ++i) {
-            bj_str_destroy(a, &v->as.obj.entries[i].key);
+            bjson_priv_str_destroy(a, &v->as.obj.entries[i].key);
             bjson_value_destroy(&v->as.obj.entries[i].val);
         }
         if (v->as.obj.entries) {
@@ -338,7 +338,7 @@ BJSON_API bool bjson_set_string_n(bjson_value_t *v, const char *s, size_t len) {
     if (!v || (len > 0 && !s)) return false;
     v->alloc = bj_resolve_alloc(v->alloc);
     bjson_string_t tmp;
-    if (!bj_str_init_n(v->alloc, &tmp, s, len)) return false;
+    if (!bjson_priv_str_init_n(v->alloc, &tmp, s, len)) return false;
     bj_value_clear_payload(v);
     v->kind   = BJSON_KIND_STRING;
     v->as.str = tmp;
@@ -776,7 +776,7 @@ BJSON_API bjson_value_t *bjson_obj_set_slot_n(bjson_value_t *obj, const char *ke
     }
 
     size_t new_idx = o->size;
-    if (!bj_str_init_n(a, &o->entries[new_idx].key, key ? key : "", key_len)) {
+    if (!bjson_priv_str_init_n(a, &o->entries[new_idx].key, key ? key : "", key_len)) {
         return NULL;
     }
     bjson_value_init(&o->entries[new_idx].val, a);
@@ -788,7 +788,7 @@ BJSON_API bjson_value_t *bjson_obj_set_slot_n(bjson_value_t *obj, const char *ke
             if (!bj_obj_rebuild_index(a, o, o->size)) {
                 /* Lookup still works via linear fallback if index OOMs, or fail cleanly */
                 o->size--;
-                bj_str_destroy(a, &o->entries[new_idx].key);
+                bjson_priv_str_destroy(a, &o->entries[new_idx].key);
                 return NULL;
             }
         } else {
@@ -857,7 +857,7 @@ BJSON_API bool bjson_obj_erase(bjson_value_t *obj, const char *key) {
     size_t idx = bj_obj_find_index(o, key, strlen(key));
     if (idx == SIZE_MAX) return false;
 
-    bj_str_destroy(a, &o->entries[idx].key);
+    bjson_priv_str_destroy(a, &o->entries[idx].key);
     bjson_value_destroy(&o->entries[idx].val);
     size_t tail = o->size - idx - 1u;
     if (tail > 0) {

@@ -121,9 +121,9 @@ static void *bc_mono_try_suballoc(unsigned char *base, size_t cap, size_t *io_us
 static void *bc_mono_alloc_fn(size_t bytes, size_t align, void *ctx) {
     bcont_monotonic_t *m = (bcont_monotonic_t *)ctx;
     if (bytes == 0) bytes = 1u;
-    if (align < BC_DEFAULT_ALIGN) align = BC_DEFAULT_ALIGN;
+    if (align < BCONT_PRIV_DEFAULT_ALIGN) align = BCONT_PRIV_DEFAULT_ALIGN;
     if ((align & (align - 1u)) != 0) {
-        size_t p = BC_DEFAULT_ALIGN;
+        size_t p = BCONT_PRIV_DEFAULT_ALIGN;
         while (p < align) p <<= 1u;
         align = p;
     }
@@ -147,11 +147,11 @@ static void *bc_mono_alloc_fn(size_t bytes, size_t align, void *ctx) {
     if (payload_cap < bytes + align) payload_cap = bytes + align;
     size_t total = hdr_sz + payload_cap;
 
-    bcont_mono_chunk_t *ch = (bcont_mono_chunk_t *)bc_alloc_aligned(m->upstream, total, BC_DEFAULT_ALIGN);
+    bcont_mono_chunk_t *ch = (bcont_mono_chunk_t *)bc_alloc_aligned(m->upstream, total, BCONT_PRIV_DEFAULT_ALIGN);
     if (!ch) return NULL;
     ch->next = m->chunks;
     ch->total_alloc_bytes = total;
-    ch->alloc_align = BC_DEFAULT_ALIGN;
+    ch->alloc_align = BCONT_PRIV_DEFAULT_ALIGN;
     ch->cap = payload_cap;
     ch->used = 0;
     m->chunks = ch;

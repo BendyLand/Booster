@@ -496,7 +496,7 @@ extern "C" {
 #  endif
 #endif
 
-#define BC_DEFAULT_ALIGN (sizeof(void *) > 8u ? sizeof(void *) : 8u)
+#define BCONT_PRIV_DEFAULT_ALIGN (sizeof(void *) > 8u ? sizeof(void *) : 8u)
 
 static inline size_t bc_align_up(size_t n, size_t align) {
     if (align < sizeof(void *)) align = sizeof(void *);
@@ -510,7 +510,7 @@ static inline size_t bc_align_up(size_t n, size_t align) {
 }
 
 static inline size_t bc_align_ptr(size_t n) {
-    return bc_align_up(n, BC_DEFAULT_ALIGN);
+    return bc_align_up(n, BCONT_PRIV_DEFAULT_ALIGN);
 }
 
 static inline bcont_alloc_t *bc_resolve_alloc(bcont_alloc_t *a) {
@@ -519,23 +519,23 @@ static inline bcont_alloc_t *bc_resolve_alloc(bcont_alloc_t *a) {
 
 static inline void *bc_alloc_aligned(bcont_alloc_t *a, size_t bytes, size_t align) {
     if (bytes == 0) bytes = 1u;
-    if (align == 0) align = BC_DEFAULT_ALIGN;
+    if (align == 0) align = BCONT_PRIV_DEFAULT_ALIGN;
     return a->alloc_fn(bytes, align, a->ctx);
 }
 
 static inline void *bc_alloc(bcont_alloc_t *a, size_t bytes) {
-    return bc_alloc_aligned(a, bytes, BC_DEFAULT_ALIGN);
+    return bc_alloc_aligned(a, bytes, BCONT_PRIV_DEFAULT_ALIGN);
 }
 
 static inline void bc_free_aligned(bcont_alloc_t *a, void *ptr, size_t bytes, size_t align) {
     if (!ptr) return;
     if (bytes == 0) bytes = 1u;
-    if (align == 0) align = BC_DEFAULT_ALIGN;
+    if (align == 0) align = BCONT_PRIV_DEFAULT_ALIGN;
     a->free_fn(ptr, bytes, align, a->ctx);
 }
 
 static inline void bc_free(bcont_alloc_t *a, void *ptr, size_t bytes) {
-    bc_free_aligned(a, ptr, bytes, BC_DEFAULT_ALIGN);
+    bc_free_aligned(a, ptr, bytes, BCONT_PRIV_DEFAULT_ALIGN);
 }
 
 #endif /* BCONT_INTERNAL_H_INCLUDED */
@@ -664,9 +664,9 @@ static void *bc_mono_try_suballoc(unsigned char *base, size_t cap, size_t *io_us
 static void *bc_mono_alloc_fn(size_t bytes, size_t align, void *ctx) {
     bcont_monotonic_t *m = (bcont_monotonic_t *)ctx;
     if (bytes == 0) bytes = 1u;
-    if (align < BC_DEFAULT_ALIGN) align = BC_DEFAULT_ALIGN;
+    if (align < BCONT_PRIV_DEFAULT_ALIGN) align = BCONT_PRIV_DEFAULT_ALIGN;
     if ((align & (align - 1u)) != 0) {
-        size_t p = BC_DEFAULT_ALIGN;
+        size_t p = BCONT_PRIV_DEFAULT_ALIGN;
         while (p < align) p <<= 1u;
         align = p;
     }
@@ -690,11 +690,11 @@ static void *bc_mono_alloc_fn(size_t bytes, size_t align, void *ctx) {
     if (payload_cap < bytes + align) payload_cap = bytes + align;
     size_t total = hdr_sz + payload_cap;
 
-    bcont_mono_chunk_t *ch = (bcont_mono_chunk_t *)bc_alloc_aligned(m->upstream, total, BC_DEFAULT_ALIGN);
+    bcont_mono_chunk_t *ch = (bcont_mono_chunk_t *)bc_alloc_aligned(m->upstream, total, BCONT_PRIV_DEFAULT_ALIGN);
     if (!ch) return NULL;
     ch->next = m->chunks;
     ch->total_alloc_bytes = total;
-    ch->alloc_align = BC_DEFAULT_ALIGN;
+    ch->alloc_align = BCONT_PRIV_DEFAULT_ALIGN;
     ch->cap = payload_cap;
     ch->used = 0;
     m->chunks = ch;
@@ -1757,7 +1757,7 @@ BCONT_API bool bcont_deque_pop_back(bcont_deque_t *dq, void *out_elem) {
 /* =========================================================================
  * 2. Doubly-Linked List (bcont_list_t)
  * ========================================================================= */
-#define BC_LIST_HDR_SZ bc_align_ptr(sizeof(bcont_list_node_t))
+#define BCONT_PRIV_LIST_HDR_SZ bc_align_ptr(sizeof(bcont_list_node_t))
 
 BCONT_API bool bcont_list_init(bcont_list_t *l, size_t elem_size, bcont_alloc_t *alloc) {
     if (!l || elem_size == 0) return false;
@@ -1772,7 +1772,7 @@ BCONT_API bool bcont_list_init(bcont_list_t *l, size_t elem_size, bcont_alloc_t 
 BCONT_API void bcont_list_clear(bcont_list_t *l) {
     if (!l) return;
     bcont_list_node_t *cur = l->sentinel.next;
-    size_t nbytes = BC_LIST_HDR_SZ + l->elem_size;
+    size_t nbytes = BCONT_PRIV_LIST_HDR_SZ + l->elem_size;
     while (cur != &l->sentinel) {
         bcont_list_node_t *nx = cur->next;
         bc_free(l->alloc, cur, nbytes);
@@ -1811,17 +1811,17 @@ BCONT_API bcont_list_node_t *bcont_list_prev(const bcont_list_t *l, const bcont_
 }
 
 BCONT_API void *bcont_list_data(bcont_list_node_t *node) {
-    return node ? (void *)((unsigned char *)node + BC_LIST_HDR_SZ) : NULL;
+    return node ? (void *)((unsigned char *)node + BCONT_PRIV_LIST_HDR_SZ) : NULL;
 }
 
 BCONT_API bcont_list_node_t *bcont_list_insert_before(bcont_list_t *l, bcont_list_node_t *pos, const void *elem) {
     if (!l || !elem) return NULL;
     if (!pos) pos = &l->sentinel;
 
-    size_t nbytes = BC_LIST_HDR_SZ + l->elem_size;
+    size_t nbytes = BCONT_PRIV_LIST_HDR_SZ + l->elem_size;
     bcont_list_node_t *node = (bcont_list_node_t *)bc_alloc(l->alloc, nbytes);
     if (!node) return NULL;
-    memcpy((unsigned char *)node + BC_LIST_HDR_SZ, elem, l->elem_size);
+    memcpy((unsigned char *)node + BCONT_PRIV_LIST_HDR_SZ, elem, l->elem_size);
 
     node->prev = pos->prev;
     node->next = pos;
@@ -1843,7 +1843,7 @@ BCONT_API void bcont_list_erase(bcont_list_t *l, bcont_list_node_t *node) {
     if (!l || !node || node == &l->sentinel || l->size == 0) return;
     node->prev->next = node->next;
     node->next->prev = node->prev;
-    bc_free(l->alloc, node, BC_LIST_HDR_SZ + l->elem_size);
+    bc_free(l->alloc, node, BCONT_PRIV_LIST_HDR_SZ + l->elem_size);
     l->size--;
 }
 
@@ -1954,7 +1954,7 @@ BCONT_API void bcont_list_sort(bcont_list_t *l, bcont_cmp_fn cmp, void *ctx) {
 /* =========================================================================
  * 3. Singly-Linked Slist (bcont_slist_t)
  * ========================================================================= */
-#define BC_SLIST_HDR_SZ bc_align_ptr(sizeof(bcont_slist_node_t))
+#define BCONT_PRIV_SLIST_HDR_SZ bc_align_ptr(sizeof(bcont_slist_node_t))
 
 BCONT_API bool bcont_slist_init(bcont_slist_t *sl, size_t elem_size, bcont_alloc_t *alloc) {
     if (!sl || elem_size == 0) return false;
@@ -1968,7 +1968,7 @@ BCONT_API bool bcont_slist_init(bcont_slist_t *sl, size_t elem_size, bcont_alloc
 BCONT_API void bcont_slist_clear(bcont_slist_t *sl) {
     if (!sl) return;
     bcont_slist_node_t *cur = sl->head;
-    size_t nbytes = BC_SLIST_HDR_SZ + sl->elem_size;
+    size_t nbytes = BCONT_PRIV_SLIST_HDR_SZ + sl->elem_size;
     while (cur) {
         bcont_slist_node_t *nx = cur->next;
         bc_free(sl->alloc, cur, nbytes);
@@ -1985,13 +1985,13 @@ BCONT_API void bcont_slist_destroy(bcont_slist_t *sl) {
 BCONT_API size_t              bcont_slist_size(const bcont_slist_t *sl)       { return sl ? sl->size : 0; }
 BCONT_API bcont_slist_node_t *bcont_slist_first(const bcont_slist_t *sl)      { return sl ? sl->head : NULL; }
 BCONT_API bcont_slist_node_t *bcont_slist_next(const bcont_slist_node_t *n)   { return n ? n->next : NULL; }
-BCONT_API void               *bcont_slist_data(bcont_slist_node_t *n)         { return n ? (void *)((unsigned char *)n + BC_SLIST_HDR_SZ) : NULL; }
+BCONT_API void               *bcont_slist_data(bcont_slist_node_t *n)         { return n ? (void *)((unsigned char *)n + BCONT_PRIV_SLIST_HDR_SZ) : NULL; }
 
 BCONT_API bcont_slist_node_t *bcont_slist_push_front(bcont_slist_t *sl, const void *elem) {
     if (!sl || !elem) return NULL;
-    bcont_slist_node_t *node = (bcont_slist_node_t *)bc_alloc(sl->alloc, BC_SLIST_HDR_SZ + sl->elem_size);
+    bcont_slist_node_t *node = (bcont_slist_node_t *)bc_alloc(sl->alloc, BCONT_PRIV_SLIST_HDR_SZ + sl->elem_size);
     if (!node) return NULL;
-    memcpy((unsigned char *)node + BC_SLIST_HDR_SZ, elem, sl->elem_size);
+    memcpy((unsigned char *)node + BCONT_PRIV_SLIST_HDR_SZ, elem, sl->elem_size);
     node->next = sl->head;
     sl->head = node;
     sl->size++;
@@ -2003,7 +2003,7 @@ BCONT_API bool bcont_slist_pop_front(bcont_slist_t *sl, void *out_elem) {
     bcont_slist_node_t *n = sl->head;
     if (out_elem) memcpy(out_elem, bcont_slist_data(n), sl->elem_size);
     sl->head = n->next;
-    bc_free(sl->alloc, n, BC_SLIST_HDR_SZ + sl->elem_size);
+    bc_free(sl->alloc, n, BCONT_PRIV_SLIST_HDR_SZ + sl->elem_size);
     sl->size--;
     return true;
 }
@@ -2011,9 +2011,9 @@ BCONT_API bool bcont_slist_pop_front(bcont_slist_t *sl, void *out_elem) {
 BCONT_API bcont_slist_node_t *bcont_slist_insert_after(bcont_slist_t *sl, bcont_slist_node_t *pos, const void *elem) {
     if (!sl || !elem) return NULL;
     if (!pos) return bcont_slist_push_front(sl, elem);
-    bcont_slist_node_t *node = (bcont_slist_node_t *)bc_alloc(sl->alloc, BC_SLIST_HDR_SZ + sl->elem_size);
+    bcont_slist_node_t *node = (bcont_slist_node_t *)bc_alloc(sl->alloc, BCONT_PRIV_SLIST_HDR_SZ + sl->elem_size);
     if (!node) return NULL;
-    memcpy((unsigned char *)node + BC_SLIST_HDR_SZ, elem, sl->elem_size);
+    memcpy((unsigned char *)node + BCONT_PRIV_SLIST_HDR_SZ, elem, sl->elem_size);
     node->next = pos->next;
     pos->next = node;
     sl->size++;
@@ -2024,7 +2024,7 @@ BCONT_API bool bcont_slist_erase_after(bcont_slist_t *sl, bcont_slist_node_t *po
     if (!sl || !pos || !pos->next) return false;
     bcont_slist_node_t *victim = pos->next;
     pos->next = victim->next;
-    bc_free(sl->alloc, victim, BC_SLIST_HDR_SZ + sl->elem_size);
+    bc_free(sl->alloc, victim, BCONT_PRIV_SLIST_HDR_SZ + sl->elem_size);
     sl->size--;
     return true;
 }

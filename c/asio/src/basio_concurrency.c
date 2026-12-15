@@ -373,7 +373,7 @@ static void ba_complete_chan_waiter(basio_alloc_t *a, size_t alloc_bytes, ba_cha
     void         *ud  = w->ud;
     ba_free(a, w, alloc_bytes);
     /* Post completion BEFORE releasing work guard so `ctx` never sees 0 outstanding work prematurely */
-    (void)ba_ctx_post_wait_cb(ctx, cb, err, ud);
+    (void)basio_priv_ctx_post_wait_cb(ctx, cb, err, ud);
     basio_ctx_work_release(ctx);
 }
 
@@ -605,7 +605,7 @@ BASIO_API bool basio_channel_async_send(
     pthread_mutex_lock(&ch->mtx);
     if (ch->closed) {
         pthread_mutex_unlock(&ch->mtx);
-        return ba_ctx_post_wait_cb(ctx, cb, EPIPE, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, EPIPE, user_data);
     }
     if (ch->rx_head) {
         ba_chan_waiter_t *rw = ch->rx_head;
@@ -614,7 +614,7 @@ BASIO_API bool basio_channel_async_send(
         if (rw->dst_buf) memcpy(rw->dst_buf, elem, ch->elem_size);
         pthread_mutex_unlock(&ch->mtx);
         ba_complete_chan_waiter(ch->alloc, sizeof(ba_chan_waiter_t), rw, 0);
-        return ba_ctx_post_wait_cb(ctx, cb, 0, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, 0, user_data);
     }
     if (ch->count < ch->capacity) {
         size_t tail = (ch->head + ch->count) % ch->capacity;
@@ -622,7 +622,7 @@ BASIO_API bool basio_channel_async_send(
         ch->count++;
         pthread_cond_signal(&ch->not_empty_cv);
         pthread_mutex_unlock(&ch->mtx);
-        return ba_ctx_post_wait_cb(ctx, cb, 0, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, 0, user_data);
     }
 
     /* Channel is full: enqueue async_send waiter with embedded element copy */
@@ -671,17 +671,17 @@ BASIO_API bool basio_channel_async_recv(
             ch->count++;
             pthread_mutex_unlock(&ch->mtx);
             ba_complete_chan_waiter(ch->alloc, sizeof(ba_chan_waiter_t) + ch->elem_size, tw, 0);
-            return ba_ctx_post_wait_cb(ctx, cb, 0, user_data);
+            return basio_priv_ctx_post_wait_cb(ctx, cb, 0, user_data);
         }
 
         pthread_cond_signal(&ch->not_full_cv);
         pthread_mutex_unlock(&ch->mtx);
-        return ba_ctx_post_wait_cb(ctx, cb, 0, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, 0, user_data);
     }
 
     if (ch->closed) {
         pthread_mutex_unlock(&ch->mtx);
-        return ba_ctx_post_wait_cb(ctx, cb, EPIPE, user_data);
+        return basio_priv_ctx_post_wait_cb(ctx, cb, EPIPE, user_data);
     }
 
     /* Channel is empty: enqueue async_recv waiter */

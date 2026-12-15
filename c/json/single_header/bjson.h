@@ -611,11 +611,11 @@ static inline uint64_t bj_hash_str(const char *s, size_t len) {
 }
 
 /* Internal string helpers (`bjson_string_t`) */
-BJSON_INTERNAL bool bj_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const char *src, size_t len);
-BJSON_INTERNAL void bj_str_destroy(bjson_alloc_t *a, bjson_string_t *s);
+BJSON_INTERNAL bool bjson_priv_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const char *src, size_t len);
+BJSON_INTERNAL void bjson_priv_str_destroy(bjson_alloc_t *a, bjson_string_t *s);
 
 /* Internal error formatter */
-BJSON_INTERNAL void bj_set_error(
+BJSON_INTERNAL void bjson_priv_set_error(
     bjson_error_t   *err,
     bjson_err_code_t code,
     size_t           offset,
@@ -811,7 +811,7 @@ BJSON_API const char *bjson_err_code_str(bjson_err_code_t code) {
     }
 }
 
-BJSON_INTERNAL void bj_set_error(
+BJSON_INTERNAL void bjson_priv_set_error(
     bjson_error_t   *err,
     bjson_err_code_t code,
     size_t           offset,
@@ -838,7 +838,7 @@ BJSON_INTERNAL void bj_set_error(
 /* -------------------------------------------------------------------------
  * SSO String (`bjson_string_t`)
  * ------------------------------------------------------------------------- */
-BJSON_INTERNAL bool bj_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const char *src, size_t len) {
+BJSON_INTERNAL bool bjson_priv_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const char *src, size_t len) {
     s->len = len;
     if (len <= BJSON_SSO_CAP) {
         s->cap = 0;
@@ -861,7 +861,7 @@ BJSON_INTERNAL bool bj_str_init_n(bjson_alloc_t *a, bjson_string_t *s, const cha
     return true;
 }
 
-BJSON_INTERNAL void bj_str_destroy(bjson_alloc_t *a, bjson_string_t *s) {
+BJSON_INTERNAL void bjson_priv_str_destroy(bjson_alloc_t *a, bjson_string_t *s) {
     if (s->cap > 0 && s->data.ptr) {
         bj_free(a, s->data.ptr, s->cap, 1u);
     }
@@ -881,7 +881,7 @@ BJSON_API const char *bjson_str_cstr(const bjson_string_t *s) {
 static void bj_value_clear_payload(bjson_value_t *v) {
     bjson_alloc_t *a = bj_resolve_alloc(v->alloc);
     if (v->kind == BJSON_KIND_STRING) {
-        bj_str_destroy(a, &v->as.str);
+        bjson_priv_str_destroy(a, &v->as.str);
     } else if (v->kind == BJSON_KIND_ARRAY) {
         for (size_t i = 0; i < v->as.arr.size; ++i) {
             bjson_value_destroy(&v->as.arr.items[i]);
@@ -894,7 +894,7 @@ static void bj_value_clear_payload(bjson_value_t *v) {
         v->as.arr.cap   = 0;
     } else if (v->kind == BJSON_KIND_OBJECT) {
         for (size_t i = 0; i < v->as.obj.size; ++i) {
-            bj_str_destroy(a, &v->as.obj.entries[i].key);
+            bjson_priv_str_destroy(a, &v->as.obj.entries[i].key);
             bjson_value_destroy(&v->as.obj.entries[i].val);
         }
         if (v->as.obj.entries) {
@@ -967,7 +967,7 @@ BJSON_API bool bjson_set_string_n(bjson_value_t *v, const char *s, size_t len) {
     if (!v || (len > 0 && !s)) return false;
     v->alloc = bj_resolve_alloc(v->alloc);
     bjson_string_t tmp;
-    if (!bj_str_init_n(v->alloc, &tmp, s, len)) return false;
+    if (!bjson_priv_str_init_n(v->alloc, &tmp, s, len)) return false;
     bj_value_clear_payload(v);
     v->kind   = BJSON_KIND_STRING;
     v->as.str = tmp;
@@ -1405,7 +1405,7 @@ BJSON_API bjson_value_t *bjson_obj_set_slot_n(bjson_value_t *obj, const char *ke
     }
 
     size_t new_idx = o->size;
-    if (!bj_str_init_n(a, &o->entries[new_idx].key, key ? key : "", key_len)) {
+    if (!bjson_priv_str_init_n(a, &o->entries[new_idx].key, key ? key : "", key_len)) {
         return NULL;
     }
     bjson_value_init(&o->entries[new_idx].val, a);
@@ -1417,7 +1417,7 @@ BJSON_API bjson_value_t *bjson_obj_set_slot_n(bjson_value_t *obj, const char *ke
             if (!bj_obj_rebuild_index(a, o, o->size)) {
                 /* Lookup still works via linear fallback if index OOMs, or fail cleanly */
                 o->size--;
-                bj_str_destroy(a, &o->entries[new_idx].key);
+                bjson_priv_str_destroy(a, &o->entries[new_idx].key);
                 return NULL;
             }
         } else {
@@ -1486,7 +1486,7 @@ BJSON_API bool bjson_obj_erase(bjson_value_t *obj, const char *key) {
     size_t idx = bj_obj_find_index(o, key, strlen(key));
     if (idx == SIZE_MAX) return false;
 
-    bj_str_destroy(a, &o->entries[idx].key);
+    bjson_priv_str_destroy(a, &o->entries[idx].key);
     bjson_value_destroy(&o->entries[idx].val);
     size_t tail = o->size - idx - 1u;
     if (tail > 0) {
@@ -1507,51 +1507,51 @@ BJSON_API bool bjson_obj_erase(bjson_value_t *obj, const char *key) {
 
 
 /* Container stack kinds & states */
-#define BJ_STACK_OBJ 0u
-#define BJ_STACK_ARR 1u
+#define BJSON_PRIV_STACK_OBJ 0u
+#define BJSON_PRIV_STACK_ARR 1u
 
-#define BJ_ROOT_EXPECT_VAL 0u
-#define BJ_ROOT_DONE       1u
+#define BJSON_PRIV_ROOT_EXPECT_VAL 0u
+#define BJSON_PRIV_ROOT_DONE       1u
 
-#define BJ_OBJ_FIRST_KEY_OR_END 0u
-#define BJ_OBJ_EXPECT_COLON     1u
-#define BJ_OBJ_EXPECT_VAL       2u
-#define BJ_OBJ_AFTER_VAL        3u
-#define BJ_OBJ_NEXT_KEY         4u
+#define BJSON_PRIV_OBJ_FIRST_KEY_OR_END 0u
+#define BJSON_PRIV_OBJ_EXPECT_COLON     1u
+#define BJSON_PRIV_OBJ_EXPECT_VAL       2u
+#define BJSON_PRIV_OBJ_AFTER_VAL        3u
+#define BJSON_PRIV_OBJ_NEXT_KEY         4u
 
-#define BJ_ARR_FIRST_VAL_OR_END 0u
-#define BJ_ARR_AFTER_VAL        1u
-#define BJ_ARR_NEXT_VAL         2u
+#define BJSON_PRIV_ARR_FIRST_VAL_OR_END 0u
+#define BJSON_PRIV_ARR_AFTER_VAL        1u
+#define BJSON_PRIV_ARR_NEXT_VAL         2u
 
 /* Token modes */
-#define BJ_TOK_IDLE       0u
-#define BJ_TOK_COMMENT    1u
-#define BJ_TOK_STRING_VAL 2u
-#define BJ_TOK_STRING_KEY 3u
-#define BJ_TOK_LITERAL    4u
-#define BJ_TOK_NUMBER     5u
+#define BJSON_PRIV_TOK_IDLE       0u
+#define BJSON_PRIV_TOK_COMMENT    1u
+#define BJSON_PRIV_TOK_STRING_VAL 2u
+#define BJSON_PRIV_TOK_STRING_KEY 3u
+#define BJSON_PRIV_TOK_LITERAL    4u
+#define BJSON_PRIV_TOK_NUMBER     5u
 
 /* String sub-states */
-#define BJ_STR_NORMAL 0u
-#define BJ_STR_ESC    1u
-#define BJ_STR_UHEX   2u
+#define BJSON_PRIV_STR_NORMAL 0u
+#define BJSON_PRIV_STR_ESC    1u
+#define BJSON_PRIV_STR_UHEX   2u
 
 /* Number sub-states */
-#define BJ_NUM_MINUS      0u
-#define BJ_NUM_ZERO       1u
-#define BJ_NUM_INT        2u
-#define BJ_NUM_FRAC_FIRST 3u
-#define BJ_NUM_FRAC       4u
-#define BJ_NUM_EXP_SIGN   5u
-#define BJ_NUM_EXP_FIRST  6u
-#define BJ_NUM_EXP        7u
+#define BJSON_PRIV_NUM_MINUS      0u
+#define BJSON_PRIV_NUM_ZERO       1u
+#define BJSON_PRIV_NUM_INT        2u
+#define BJSON_PRIV_NUM_FRAC_FIRST 3u
+#define BJSON_PRIV_NUM_FRAC       4u
+#define BJSON_PRIV_NUM_EXP_SIGN   5u
+#define BJSON_PRIV_NUM_EXP_FIRST  6u
+#define BJSON_PRIV_NUM_EXP        7u
 
 static bool bj_pp_scratch_push(bjson_pull_parser_t *pp, char c, bjson_error_t *err) {
     if (pp->scratch_len + 2u > pp->scratch_cap) {
         size_t ncap = (pp->scratch_cap == 0) ? 64u : (pp->scratch_cap * 2u);
         char *nb = (char *)bj_alloc(pp->alloc, ncap, 1u);
         if (!nb) {
-            bj_set_error(err, BJSON_ERR_OOM, pp->total_offset, pp->line, pp->column, "out of memory");
+            bjson_priv_set_error(err, BJSON_ERR_OOM, pp->total_offset, pp->line, pp->column, "out of memory");
             return false;
         }
         if (pp->scratch_len > 0) memcpy(nb, pp->scratch, pp->scratch_len);
@@ -1585,7 +1585,7 @@ static bool bj_pp_encode_utf8_cp(bjson_pull_parser_t *pp, uint32_t cp, bjson_err
 
 static bool bj_pp_push_container(bjson_pull_parser_t *pp, uint8_t kind, uint8_t init_state, bjson_error_t *err) {
     if (pp->depth >= pp->opts.max_depth) {
-        bj_set_error(err, BJSON_ERR_MAX_DEPTH, pp->total_offset, pp->line, pp->column,
+        bjson_priv_set_error(err, BJSON_ERR_MAX_DEPTH, pp->total_offset, pp->line, pp->column,
                      "maximum JSON nesting depth (%zu) exceeded", pp->opts.max_depth);
         return false;
     }
@@ -1593,13 +1593,13 @@ static bool bj_pp_push_container(bjson_pull_parser_t *pp, uint8_t kind, uint8_t 
         size_t ncap = (pp->stack_cap == 0) ? 16u : (pp->stack_cap * 2u);
         uint8_t *nk = (uint8_t *)bj_alloc(pp->alloc, ncap, 1u);
         if (!nk) {
-            bj_set_error(err, BJSON_ERR_OOM, pp->total_offset, pp->line, pp->column, "out of memory");
+            bjson_priv_set_error(err, BJSON_ERR_OOM, pp->total_offset, pp->line, pp->column, "out of memory");
             return false;
         }
         uint8_t *ns = (uint8_t *)bj_alloc(pp->alloc, ncap, 1u);
         if (!ns) {
             bj_free(pp->alloc, nk, ncap, 1u);
-            bj_set_error(err, BJSON_ERR_OOM, pp->total_offset, pp->line, pp->column, "out of memory");
+            bjson_priv_set_error(err, BJSON_ERR_OOM, pp->total_offset, pp->line, pp->column, "out of memory");
             return false;
         }
         if (pp->depth > 0) {
@@ -1621,13 +1621,13 @@ static bool bj_pp_push_container(bjson_pull_parser_t *pp, uint8_t kind, uint8_t 
 /* Advance parent container state when a complete value finishes at current depth */
 static void bj_pp_complete_value(bjson_pull_parser_t *pp) {
     if (pp->depth == 0) {
-        pp->root_state = BJ_ROOT_DONE;
+        pp->root_state = BJSON_PRIV_ROOT_DONE;
     } else {
         size_t top = pp->depth - 1u;
-        if (pp->stack_kinds[top] == BJ_STACK_OBJ) {
-            pp->stack_states[top] = BJ_OBJ_AFTER_VAL;
+        if (pp->stack_kinds[top] == BJSON_PRIV_STACK_OBJ) {
+            pp->stack_states[top] = BJSON_PRIV_OBJ_AFTER_VAL;
         } else {
-            pp->stack_states[top] = BJ_ARR_AFTER_VAL;
+            pp->stack_states[top] = BJSON_PRIV_ARR_AFTER_VAL;
         }
     }
 }
@@ -1646,16 +1646,16 @@ static inline char bj_pp_consume_char(bjson_pull_parser_t *pp) {
 
 static bool bj_pp_finalize_number(bjson_pull_parser_t *pp, bjson_event_t *out_ev, bjson_error_t *err) {
     uint8_t st = pp->tok_sub;
-    if (st == BJ_NUM_MINUS || st == BJ_NUM_FRAC_FIRST ||
-        st == BJ_NUM_EXP_SIGN || st == BJ_NUM_EXP_FIRST)
+    if (st == BJSON_PRIV_NUM_MINUS || st == BJSON_PRIV_NUM_FRAC_FIRST ||
+        st == BJSON_PRIV_NUM_EXP_SIGN || st == BJSON_PRIV_NUM_EXP_FIRST)
     {
-        bj_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
                      "incomplete numeric literal '%s'", pp->scratch ? pp->scratch : "");
         return false;
     }
 
     const char *s = pp->scratch;
-    bool is_float = (st == BJ_NUM_FRAC || st == BJ_NUM_EXP);
+    bool is_float = (st == BJSON_PRIV_NUM_FRAC || st == BJSON_PRIV_NUM_EXP);
 
     if (!is_float) {
         bool neg = (s[0] == '-');
@@ -1702,12 +1702,12 @@ static bool bj_pp_finalize_number(bjson_pull_parser_t *pp, bjson_event_t *out_ev
     char *end = NULL;
     double d = strtod(s, &end);
     if (errno == ERANGE || !isfinite(d)) {
-        bj_set_error(err, BJSON_ERR_NUMBER_OVERFLOW, pp->total_offset, pp->line, pp->column,
+        bjson_priv_set_error(err, BJSON_ERR_NUMBER_OVERFLOW, pp->total_offset, pp->line, pp->column,
                      "numeric literal overflow '%s'", s);
         return false;
     }
     if (!end || *end != '\0') {
-        bj_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
                      "invalid numeric literal '%s'", s);
         return false;
     }
@@ -1747,8 +1747,8 @@ BJSON_API void bjson_pull_reset(bjson_pull_parser_t *pp) {
     pp->doc_started      = false;
     pp->doc_done         = false;
     pp->depth            = 0;
-    pp->root_state       = BJ_ROOT_EXPECT_VAL;
-    pp->tok_mode         = BJ_TOK_IDLE;
+    pp->root_state       = BJSON_PRIV_ROOT_EXPECT_VAL;
+    pp->tok_mode         = BJSON_PRIV_TOK_IDLE;
     pp->tok_sub          = 0;
     pp->u_hex_acc        = 0;
     pp->u_high_surrogate = 0;
@@ -1794,54 +1794,54 @@ static bool bj_pp_begin_value_token(
     pp->doc_started = true;
 
     if (c == '{') {
-        if (!bj_pp_push_container(pp, BJ_STACK_OBJ, BJ_OBJ_FIRST_KEY_OR_END, err)) return false;
+        if (!bj_pp_push_container(pp, BJSON_PRIV_STACK_OBJ, BJSON_PRIV_OBJ_FIRST_KEY_OR_END, err)) return false;
         out_ev->type = BJSON_EV_OBJECT_BEGIN;
         *out_emitted = true;
         return true;
     }
     if (c == '[') {
-        if (!bj_pp_push_container(pp, BJ_STACK_ARR, BJ_ARR_FIRST_VAL_OR_END, err)) return false;
+        if (!bj_pp_push_container(pp, BJSON_PRIV_STACK_ARR, BJSON_PRIV_ARR_FIRST_VAL_OR_END, err)) return false;
         out_ev->type = BJSON_EV_ARRAY_BEGIN;
         *out_emitted = true;
         return true;
     }
     if (c == '"') {
-        pp->tok_mode         = BJ_TOK_STRING_VAL;
-        pp->tok_sub          = BJ_STR_NORMAL;
+        pp->tok_mode         = BJSON_PRIV_TOK_STRING_VAL;
+        pp->tok_sub          = BJSON_PRIV_STR_NORMAL;
         pp->scratch_len      = 0;
         pp->u_high_surrogate = 0;
         pp->utf8_need        = 0;
         return true;
     }
     if (c == 't') {
-        pp->tok_mode     = BJ_TOK_LITERAL;
+        pp->tok_mode     = BJSON_PRIV_TOK_LITERAL;
         pp->tok_sub      = 0; /* true */
         pp->u_hex_digits = 1u;
         return true;
     }
     if (c == 'f') {
-        pp->tok_mode     = BJ_TOK_LITERAL;
+        pp->tok_mode     = BJSON_PRIV_TOK_LITERAL;
         pp->tok_sub      = 1; /* false */
         pp->u_hex_digits = 1u;
         return true;
     }
     if (c == 'n') {
-        pp->tok_mode     = BJ_TOK_LITERAL;
+        pp->tok_mode     = BJSON_PRIV_TOK_LITERAL;
         pp->tok_sub      = 2; /* null */
         pp->u_hex_digits = 1u;
         return true;
     }
     if (c == '-' || (c >= '0' && c <= '9')) {
-        pp->tok_mode    = BJ_TOK_NUMBER;
+        pp->tok_mode    = BJSON_PRIV_TOK_NUMBER;
         pp->scratch_len = 0;
         if (!bj_pp_scratch_push(pp, c, err)) return false;
-        if (c == '-')      pp->tok_sub = BJ_NUM_MINUS;
-        else if (c == '0') pp->tok_sub = BJ_NUM_ZERO;
-        else               pp->tok_sub = BJ_NUM_INT;
+        if (c == '-')      pp->tok_sub = BJSON_PRIV_NUM_MINUS;
+        else if (c == '0') pp->tok_sub = BJSON_PRIV_NUM_ZERO;
+        else               pp->tok_sub = BJSON_PRIV_NUM_INT;
         return true;
     }
 
-    bj_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
+    bjson_priv_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
                  "unexpected character '%c' when expecting JSON value", isprint((unsigned char)c) ? c : '?');
     return false;
 }
@@ -1857,7 +1857,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
     bjson_error_clear(err);
 
     if (!pp) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null pull parser");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null pull parser");
         out_ev->type = BJSON_EV_ERROR;
         return BJSON_EV_ERROR;
     }
@@ -1869,7 +1869,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
         }
 
         /* Once root value is complete and no partial number is open, finish immediately */
-        if (pp->root_state == BJ_ROOT_DONE && pp->tok_mode == BJ_TOK_IDLE) {
+        if (pp->root_state == BJSON_PRIV_ROOT_DONE && pp->tok_mode == BJSON_PRIV_TOK_IDLE) {
             pp->doc_done = true;
             out_ev->type = BJSON_EV_DONE;
             return BJSON_EV_DONE;
@@ -1883,25 +1883,25 @@ BJSON_API bjson_event_type_t bjson_pull_next(
             }
 
             /* EOF reached: finalize pending number or line comment, else error if incomplete */
-            if (pp->tok_mode == BJ_TOK_NUMBER) {
+            if (pp->tok_mode == BJSON_PRIV_TOK_NUMBER) {
                 if (!bj_pp_finalize_number(pp, out_ev, err)) {
                     out_ev->type = BJSON_EV_ERROR;
                     return BJSON_EV_ERROR;
                 }
-                pp->tok_mode = BJ_TOK_IDLE;
+                pp->tok_mode = BJSON_PRIV_TOK_IDLE;
                 bj_pp_complete_value(pp);
                 return out_ev->type;
             }
-            if (pp->tok_mode == BJ_TOK_COMMENT && pp->tok_sub == 1u) {
-                pp->tok_mode = BJ_TOK_IDLE;
+            if (pp->tok_mode == BJSON_PRIV_TOK_COMMENT && pp->tok_sub == 1u) {
+                pp->tok_mode = BJSON_PRIV_TOK_IDLE;
                 continue;
             }
-            if (pp->root_state == BJ_ROOT_DONE && pp->depth == 0 && pp->tok_mode == BJ_TOK_IDLE) {
+            if (pp->root_state == BJSON_PRIV_ROOT_DONE && pp->depth == 0 && pp->tok_mode == BJSON_PRIV_TOK_IDLE) {
                 pp->doc_done = true;
                 out_ev->type = BJSON_EV_DONE;
                 return BJSON_EV_DONE;
             }
-            bj_set_error(err, BJSON_ERR_UNEXPECTED_EOF, pp->total_offset, pp->line, pp->column,
+            bjson_priv_set_error(err, BJSON_ERR_UNEXPECTED_EOF, pp->total_offset, pp->line, pp->column,
                          "unexpected end of JSON input");
             out_ev->type = BJSON_EV_ERROR;
             return BJSON_EV_ERROR;
@@ -1910,23 +1910,23 @@ BJSON_API bjson_event_type_t bjson_pull_next(
         /* -----------------------------------------------------------------
          * Active Token Mode: Comment (line or block comment)
          * ----------------------------------------------------------------- */
-        if (pp->tok_mode == BJ_TOK_COMMENT) {
+        if (pp->tok_mode == BJSON_PRIV_TOK_COMMENT) {
             char c = bj_pp_consume_char(pp);
             if (pp->tok_sub == 0u) {
                 if (c == '/')      pp->tok_sub = 1u;
                 else if (c == '*') pp->tok_sub = 2u;
                 else {
-                    bj_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
+                    bjson_priv_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
                                  "expected '/' or '*' after '/'");
                     out_ev->type = BJSON_EV_ERROR;
                     return BJSON_EV_ERROR;
                 }
             } else if (pp->tok_sub == 1u) {
-                if (c == '\n') pp->tok_mode = BJ_TOK_IDLE;
+                if (c == '\n') pp->tok_mode = BJSON_PRIV_TOK_IDLE;
             } else if (pp->tok_sub == 2u) {
                 if (c == '*') pp->tok_sub = 3u;
             } else {
-                if (c == '/')      pp->tok_mode = BJ_TOK_IDLE;
+                if (c == '/')      pp->tok_mode = BJSON_PRIV_TOK_IDLE;
                 else if (c != '*') pp->tok_sub = 2u;
             }
             continue;
@@ -1935,14 +1935,14 @@ BJSON_API bjson_event_type_t bjson_pull_next(
         /* -----------------------------------------------------------------
          * Active Token Mode: String (Key or Value)
          * ----------------------------------------------------------------- */
-        if (pp->tok_mode == BJ_TOK_STRING_VAL || pp->tok_mode == BJ_TOK_STRING_KEY) {
+        if (pp->tok_mode == BJSON_PRIV_TOK_STRING_VAL || pp->tok_mode == BJSON_PRIV_TOK_STRING_KEY) {
             char c = bj_pp_consume_char(pp);
             uint8_t uc = (uint8_t)c;
 
-            if (pp->tok_sub == BJ_STR_NORMAL) {
+            if (pp->tok_sub == BJSON_PRIV_STR_NORMAL) {
                 if (pp->utf8_need > 0) {
                     if ((uc & 0xC0u) != 0x80u) {
-                        bj_set_error(err, BJSON_ERR_INVALID_UTF8, pp->total_offset - 1u, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_UTF8, pp->total_offset - 1u, pp->line, pp->column,
                                      "invalid UTF-8 continuation byte");
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
@@ -1960,7 +1960,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                                    (pp->utf8_need == 3u && (cp < 0x10000u || cp > 0x10FFFFu));
                         pp->utf8_need = 0;
                         if (bad) {
-                            bj_set_error(err, BJSON_ERR_INVALID_UTF8, pp->total_offset - 1u, pp->line, pp->column,
+                            bjson_priv_set_error(err, BJSON_ERR_INVALID_UTF8, pp->total_offset - 1u, pp->line, pp->column,
                                          "overlong or invalid UTF-8 codepoint");
                             out_ev->type = BJSON_EV_ERROR;
                             return BJSON_EV_ERROR;
@@ -1970,31 +1970,31 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 }
 
                 if (pp->u_high_surrogate != 0 && c != '\\') {
-                    bj_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
+                    bjson_priv_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
                                  "unpaired UTF-16 high surrogate in JSON string");
                     out_ev->type = BJSON_EV_ERROR;
                     return BJSON_EV_ERROR;
                 }
 
                 if (c == '"') {
-                    bool is_key = (pp->tok_mode == BJ_TOK_STRING_KEY);
-                    pp->tok_mode = BJ_TOK_IDLE;
+                    bool is_key = (pp->tok_mode == BJSON_PRIV_TOK_STRING_KEY);
+                    pp->tok_mode = BJSON_PRIV_TOK_IDLE;
                     out_ev->type = is_key ? BJSON_EV_KEY : BJSON_EV_STRING;
                     out_ev->as.str.ptr = pp->scratch ? pp->scratch : "";
                     out_ev->as.str.len = pp->scratch_len;
                     if (is_key) {
-                        pp->stack_states[pp->depth - 1u] = BJ_OBJ_EXPECT_COLON;
+                        pp->stack_states[pp->depth - 1u] = BJSON_PRIV_OBJ_EXPECT_COLON;
                     } else {
                         bj_pp_complete_value(pp);
                     }
                     return out_ev->type;
                 }
                 if (c == '\\') {
-                    pp->tok_sub = BJ_STR_ESC;
+                    pp->tok_sub = BJSON_PRIV_STR_ESC;
                     continue;
                 }
                 if (uc < 0x20u) {
-                    bj_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column,
+                    bjson_priv_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column,
                                  "unescaped control character (0x%02X) in JSON string", (unsigned)uc);
                     out_ev->type = BJSON_EV_ERROR;
                     return BJSON_EV_ERROR;
@@ -2007,7 +2007,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                     } else if (uc >= 0xF0u && uc <= 0xF4u) {
                         pp->utf8_need = 3u; pp->utf8_seen = 0; pp->utf8_cp = uc & 0x07u;
                     } else {
-                        bj_set_error(err, BJSON_ERR_INVALID_UTF8, pp->total_offset - 1u, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_UTF8, pp->total_offset - 1u, pp->line, pp->column,
                                      "invalid UTF-8 leading byte (0x%02X)", (unsigned)uc);
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
@@ -2020,9 +2020,9 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 continue;
             }
 
-            if (pp->tok_sub == BJ_STR_ESC) {
+            if (pp->tok_sub == BJSON_PRIV_STR_ESC) {
                 if (pp->u_high_surrogate != 0 && c != 'u') {
-                    bj_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
+                    bjson_priv_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
                                  "unpaired UTF-16 high surrogate must be followed by \\uDCxx");
                     out_ev->type = BJSON_EV_ERROR;
                     return BJSON_EV_ERROR;
@@ -2040,12 +2040,12 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                     case 't':  out_c = '\t'; break;
                     case 'u':
                         simple = false;
-                        pp->tok_sub      = BJ_STR_UHEX;
+                        pp->tok_sub      = BJSON_PRIV_STR_UHEX;
                         pp->u_hex_acc    = 0;
                         pp->u_hex_digits = 0;
                         break;
                     default:
-                        bj_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
                                      "invalid string escape '\\%c'", isprint(uc) ? c : '?');
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
@@ -2055,18 +2055,18 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
                     }
-                    pp->tok_sub = BJ_STR_NORMAL;
+                    pp->tok_sub = BJSON_PRIV_STR_NORMAL;
                 }
                 continue;
             }
 
-            /* BJ_STR_UHEX */
+            /* BJSON_PRIV_STR_UHEX */
             uint16_t hv = 0;
             if (c >= '0' && c <= '9')      hv = (uint16_t)(c - '0');
             else if (c >= 'a' && c <= 'f') hv = (uint16_t)(10 + (c - 'a'));
             else if (c >= 'A' && c <= 'F') hv = (uint16_t)(10 + (c - 'A'));
             else {
-                bj_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
+                bjson_priv_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
                              "invalid hex digit in \\uXXXX escape");
                 out_ev->type = BJSON_EV_ERROR;
                 return BJSON_EV_ERROR;
@@ -2077,7 +2077,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 uint16_t u = pp->u_hex_acc;
                 if (pp->u_high_surrogate != 0) {
                     if (u < 0xDC00u || u > 0xDFFFu) {
-                        bj_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
                                      "invalid UTF-16 low surrogate \\u%04X", (unsigned)u);
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
@@ -2092,7 +2092,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 } else if (u >= 0xD800u && u <= 0xDBFFu) {
                     pp->u_high_surrogate = u;
                 } else if (u >= 0xDC00u && u <= 0xDFFFu) {
-                    bj_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
+                    bjson_priv_set_error(err, BJSON_ERR_INVALID_ESCAPE, pp->total_offset - 1u, pp->line, pp->column,
                                  "unexpected lone UTF-16 low surrogate \\u%04X", (unsigned)u);
                     out_ev->type = BJSON_EV_ERROR;
                     return BJSON_EV_ERROR;
@@ -2102,7 +2102,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                         return BJSON_EV_ERROR;
                     }
                 }
-                pp->tok_sub = BJ_STR_NORMAL;
+                pp->tok_sub = BJSON_PRIV_STR_NORMAL;
             }
             continue;
         }
@@ -2110,7 +2110,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
         /* -----------------------------------------------------------------
          * Active Token Mode: Keyword Literal (`true`, `false`, `null`)
          * ----------------------------------------------------------------- */
-        if (pp->tok_mode == BJ_TOK_LITERAL) {
+        if (pp->tok_mode == BJSON_PRIV_TOK_LITERAL) {
             static const char *const k_lits[3] = { "true", "false", "null" };
             static const uint8_t     k_lens[3] = { 4u, 5u, 4u };
             const char *word = k_lits[pp->tok_sub];
@@ -2118,7 +2118,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
 
             char c = bj_pp_consume_char(pp);
             if (c != word[pp->u_hex_digits]) {
-                bj_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
+                bjson_priv_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
                              "invalid literal (expected '%s')", word);
                 out_ev->type = BJSON_EV_ERROR;
                 return BJSON_EV_ERROR;
@@ -2126,7 +2126,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
             pp->u_hex_digits++;
             if (pp->u_hex_digits == wlen) {
                 uint8_t kind_id = pp->tok_sub;
-                pp->tok_mode = BJ_TOK_IDLE;
+                pp->tok_mode = BJSON_PRIV_TOK_IDLE;
                 bj_pp_complete_value(pp);
                 if (kind_id == 0u) {
                     out_ev->type = BJSON_EV_BOOL;
@@ -2145,69 +2145,69 @@ BJSON_API bjson_event_type_t bjson_pull_next(
         /* -----------------------------------------------------------------
          * Active Token Mode: RFC 8259 Number (Peeks delimiter without eating!)
          * ----------------------------------------------------------------- */
-        if (pp->tok_mode == BJ_TOK_NUMBER) {
+        if (pp->tok_mode == BJSON_PRIV_TOK_NUMBER) {
             char c = pp->chunk[pp->chunk_pos]; /* Peek first */
             bool consume = false;
 
             switch (pp->tok_sub) {
-                case BJ_NUM_MINUS:
-                    if (c == '0')                   { pp->tok_sub = BJ_NUM_ZERO; consume = true; }
-                    else if (c >= '1' && c <= '9')  { pp->tok_sub = BJ_NUM_INT;  consume = true; }
+                case BJSON_PRIV_NUM_MINUS:
+                    if (c == '0')                   { pp->tok_sub = BJSON_PRIV_NUM_ZERO; consume = true; }
+                    else if (c >= '1' && c <= '9')  { pp->tok_sub = BJSON_PRIV_NUM_INT;  consume = true; }
                     else {
-                        bj_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
                                      "expected digit after '-'");
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
                     }
                     break;
-                case BJ_NUM_ZERO:
-                    if (c == '.')                  { pp->tok_sub = BJ_NUM_FRAC_FIRST; consume = true; }
-                    else if (c == 'e' || c == 'E') { pp->tok_sub = BJ_NUM_EXP_SIGN;   consume = true; }
+                case BJSON_PRIV_NUM_ZERO:
+                    if (c == '.')                  { pp->tok_sub = BJSON_PRIV_NUM_FRAC_FIRST; consume = true; }
+                    else if (c == 'e' || c == 'E') { pp->tok_sub = BJSON_PRIV_NUM_EXP_SIGN;   consume = true; }
                     else if (c >= '0' && c <= '9') {
-                        bj_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
                                      "leading zeros are not allowed in JSON numbers");
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
                     }
                     break;
-                case BJ_NUM_INT:
+                case BJSON_PRIV_NUM_INT:
                     if (c >= '0' && c <= '9')      { consume = true; }
-                    else if (c == '.')             { pp->tok_sub = BJ_NUM_FRAC_FIRST; consume = true; }
-                    else if (c == 'e' || c == 'E') { pp->tok_sub = BJ_NUM_EXP_SIGN;   consume = true; }
+                    else if (c == '.')             { pp->tok_sub = BJSON_PRIV_NUM_FRAC_FIRST; consume = true; }
+                    else if (c == 'e' || c == 'E') { pp->tok_sub = BJSON_PRIV_NUM_EXP_SIGN;   consume = true; }
                     break;
-                case BJ_NUM_FRAC_FIRST:
-                    if (c >= '0' && c <= '9') { pp->tok_sub = BJ_NUM_FRAC; consume = true; }
+                case BJSON_PRIV_NUM_FRAC_FIRST:
+                    if (c >= '0' && c <= '9') { pp->tok_sub = BJSON_PRIV_NUM_FRAC; consume = true; }
                     else {
-                        bj_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
                                      "expected digit after decimal point");
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
                     }
                     break;
-                case BJ_NUM_FRAC:
+                case BJSON_PRIV_NUM_FRAC:
                     if (c >= '0' && c <= '9')      { consume = true; }
-                    else if (c == 'e' || c == 'E') { pp->tok_sub = BJ_NUM_EXP_SIGN; consume = true; }
+                    else if (c == 'e' || c == 'E') { pp->tok_sub = BJSON_PRIV_NUM_EXP_SIGN; consume = true; }
                     break;
-                case BJ_NUM_EXP_SIGN:
-                    if (c == '+' || c == '-')      { pp->tok_sub = BJ_NUM_EXP_FIRST; consume = true; }
-                    else if (c >= '0' && c <= '9') { pp->tok_sub = BJ_NUM_EXP;       consume = true; }
+                case BJSON_PRIV_NUM_EXP_SIGN:
+                    if (c == '+' || c == '-')      { pp->tok_sub = BJSON_PRIV_NUM_EXP_FIRST; consume = true; }
+                    else if (c >= '0' && c <= '9') { pp->tok_sub = BJSON_PRIV_NUM_EXP;       consume = true; }
                     else {
-                        bj_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
                                      "expected exponent digits");
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
                     }
                     break;
-                case BJ_NUM_EXP_FIRST:
-                    if (c >= '0' && c <= '9') { pp->tok_sub = BJ_NUM_EXP; consume = true; }
+                case BJSON_PRIV_NUM_EXP_FIRST:
+                    if (c >= '0' && c <= '9') { pp->tok_sub = BJSON_PRIV_NUM_EXP; consume = true; }
                     else {
-                        bj_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
+                        bjson_priv_set_error(err, BJSON_ERR_INVALID_NUMBER, pp->total_offset, pp->line, pp->column,
                                      "expected digit after exponent sign");
                         out_ev->type = BJSON_EV_ERROR;
                         return BJSON_EV_ERROR;
                     }
                     break;
-                case BJ_NUM_EXP:
+                case BJSON_PRIV_NUM_EXP:
                     if (c >= '0' && c <= '9') { consume = true; }
                     break;
             }
@@ -2226,20 +2226,20 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 out_ev->type = BJSON_EV_ERROR;
                 return BJSON_EV_ERROR;
             }
-            pp->tok_mode = BJ_TOK_IDLE;
+            pp->tok_mode = BJSON_PRIV_TOK_IDLE;
             bj_pp_complete_value(pp);
             return out_ev->type;
         }
 
         /* -----------------------------------------------------------------
-         * BJ_TOK_IDLE: Skip whitespace/comments & dispatch container state
+         * BJSON_PRIV_TOK_IDLE: Skip whitespace/comments & dispatch container state
          * ----------------------------------------------------------------- */
         char c = bj_pp_consume_char(pp);
         if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
             continue;
         }
         if (c == '/' && pp->opts.allow_comments) {
-            pp->tok_mode = BJ_TOK_COMMENT;
+            pp->tok_mode = BJSON_PRIV_TOK_COMMENT;
             pp->tok_sub  = 0;
             continue;
         }
@@ -2258,38 +2258,38 @@ BJSON_API bjson_event_type_t bjson_pull_next(
         uint8_t kind = pp->stack_kinds[top];
         uint8_t st   = pp->stack_states[top];
 
-        if (kind == BJ_STACK_OBJ) {
-            if (st == BJ_OBJ_FIRST_KEY_OR_END || st == BJ_OBJ_NEXT_KEY) {
-                if (c == '}' && (st == BJ_OBJ_FIRST_KEY_OR_END || pp->opts.allow_trailing_commas)) {
+        if (kind == BJSON_PRIV_STACK_OBJ) {
+            if (st == BJSON_PRIV_OBJ_FIRST_KEY_OR_END || st == BJSON_PRIV_OBJ_NEXT_KEY) {
+                if (c == '}' && (st == BJSON_PRIV_OBJ_FIRST_KEY_OR_END || pp->opts.allow_trailing_commas)) {
                     pp->depth--;
                     bj_pp_complete_value(pp);
                     out_ev->type = BJSON_EV_OBJECT_END;
                     return BJSON_EV_OBJECT_END;
                 }
                 if (c == '"') {
-                    pp->tok_mode         = BJ_TOK_STRING_KEY;
-                    pp->tok_sub          = BJ_STR_NORMAL;
+                    pp->tok_mode         = BJSON_PRIV_TOK_STRING_KEY;
+                    pp->tok_sub          = BJSON_PRIV_STR_NORMAL;
                     pp->scratch_len      = 0;
                     pp->u_high_surrogate = 0;
                     pp->utf8_need        = 0;
                     continue;
                 }
-                bj_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
+                bjson_priv_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
                              "expected object key string");
                 out_ev->type = BJSON_EV_ERROR;
                 return BJSON_EV_ERROR;
             }
-            if (st == BJ_OBJ_EXPECT_COLON) {
+            if (st == BJSON_PRIV_OBJ_EXPECT_COLON) {
                 if (c != ':') {
-                    bj_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
+                    bjson_priv_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
                                  "expected ':' after object key");
                     out_ev->type = BJSON_EV_ERROR;
                     return BJSON_EV_ERROR;
                 }
-                pp->stack_states[top] = BJ_OBJ_EXPECT_VAL;
+                pp->stack_states[top] = BJSON_PRIV_OBJ_EXPECT_VAL;
                 continue;
             }
-            if (st == BJ_OBJ_EXPECT_VAL) {
+            if (st == BJSON_PRIV_OBJ_EXPECT_VAL) {
                 bool emitted = false;
                 if (!bj_pp_begin_value_token(pp, c, out_ev, &emitted, err)) {
                     out_ev->type = BJSON_EV_ERROR;
@@ -2298,9 +2298,9 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 if (emitted) return out_ev->type;
                 continue;
             }
-            /* BJ_OBJ_AFTER_VAL */
+            /* BJSON_PRIV_OBJ_AFTER_VAL */
             if (c == ',') {
-                pp->stack_states[top] = BJ_OBJ_NEXT_KEY;
+                pp->stack_states[top] = BJSON_PRIV_OBJ_NEXT_KEY;
                 continue;
             }
             if (c == '}') {
@@ -2309,14 +2309,14 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 out_ev->type = BJSON_EV_OBJECT_END;
                 return BJSON_EV_OBJECT_END;
             }
-            bj_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
+            bjson_priv_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
                          "expected ',' or '}' in object");
             out_ev->type = BJSON_EV_ERROR;
             return BJSON_EV_ERROR;
         } else {
-            /* BJ_STACK_ARR */
-            if (st == BJ_ARR_FIRST_VAL_OR_END || st == BJ_ARR_NEXT_VAL) {
-                if (c == ']' && (st == BJ_ARR_FIRST_VAL_OR_END || pp->opts.allow_trailing_commas)) {
+            /* BJSON_PRIV_STACK_ARR */
+            if (st == BJSON_PRIV_ARR_FIRST_VAL_OR_END || st == BJSON_PRIV_ARR_NEXT_VAL) {
+                if (c == ']' && (st == BJSON_PRIV_ARR_FIRST_VAL_OR_END || pp->opts.allow_trailing_commas)) {
                     pp->depth--;
                     bj_pp_complete_value(pp);
                     out_ev->type = BJSON_EV_ARRAY_END;
@@ -2330,9 +2330,9 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 if (emitted) return out_ev->type;
                 continue;
             }
-            /* BJ_ARR_AFTER_VAL */
+            /* BJSON_PRIV_ARR_AFTER_VAL */
             if (c == ',') {
-                pp->stack_states[top] = BJ_ARR_NEXT_VAL;
+                pp->stack_states[top] = BJSON_PRIV_ARR_NEXT_VAL;
                 continue;
             }
             if (c == ']') {
@@ -2341,7 +2341,7 @@ BJSON_API bjson_event_type_t bjson_pull_next(
                 out_ev->type = BJSON_EV_ARRAY_END;
                 return BJSON_EV_ARRAY_END;
             }
-            bj_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
+            bjson_priv_set_error(err, BJSON_ERR_SYNTAX, pp->total_offset - 1u, pp->line, pp->column - 1u,
                          "expected ',' or ']' in array");
             out_ev->type = BJSON_EV_ERROR;
             return BJSON_EV_ERROR;
@@ -2358,7 +2358,7 @@ static bool bj_sp_push_dom_node(bjson_stream_parser_t *sp, bjson_value_t *node, 
         bjson_value_t **ns = (bjson_value_t **)bj_alloc(
             sp->pull.alloc, ncap * sizeof(bjson_value_t *), BJSON_DEFAULT_ALIGN);
         if (!ns) {
-            bj_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column, "out of memory");
+            bjson_priv_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column, "out of memory");
             return false;
         }
         if (sp->dom_depth > 0) memcpy(ns, sp->dom_stack, sp->dom_depth * sizeof(bjson_value_t *));
@@ -2383,7 +2383,7 @@ static bjson_value_t *bj_sp_acquire_value_slot(bjson_stream_parser_t *sp, bjson_
     if (parent->kind == BJSON_KIND_ARRAY) {
         bjson_value_t *el = bjson_arr_push_new(parent);
         if (!el) {
-            bj_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column, "out of memory");
+            bjson_priv_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column, "out of memory");
         }
         return el;
     }
@@ -2391,10 +2391,10 @@ static bjson_value_t *bj_sp_acquire_value_slot(bjson_stream_parser_t *sp, bjson_
     const char *kstr = bjson_str_cstr(&sp->pending_key);
     size_t klen = sp->pending_key.len;
     bjson_value_t *slot = bjson_obj_set_slot_n(parent, kstr, klen);
-    bj_str_destroy(sp->pull.alloc, &sp->pending_key);
+    bjson_priv_str_destroy(sp->pull.alloc, &sp->pending_key);
     sp->has_pending_key = false;
     if (!slot) {
-        bj_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column, "out of memory");
         return NULL;
     }
     bjson_set_null(slot);
@@ -2413,10 +2413,10 @@ static bool bj_sp_pump(bjson_stream_parser_t *sp, bjson_error_t *err) {
                 return false;
             case BJSON_EV_KEY:
                 if (sp->has_pending_key) {
-                    bj_str_destroy(sp->pull.alloc, &sp->pending_key);
+                    bjson_priv_str_destroy(sp->pull.alloc, &sp->pending_key);
                 }
-                if (!bj_str_init_n(sp->pull.alloc, &sp->pending_key, ev.as.str.ptr, ev.as.str.len)) {
-                    bj_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column,
+                if (!bjson_priv_str_init_n(sp->pull.alloc, &sp->pending_key, ev.as.str.ptr, ev.as.str.len)) {
+                    bjson_priv_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column,
                                  "out of memory");
                     return false;
                 }
@@ -2474,7 +2474,7 @@ static bool bj_sp_pump(bjson_stream_parser_t *sp, bjson_error_t *err) {
                 bjson_value_t *slot = bj_sp_acquire_value_slot(sp, err);
                 if (!slot) return false;
                 if (!bjson_set_string_n(slot, ev.as.str.ptr, ev.as.str.len)) {
-                    bj_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column,
+                    bjson_priv_set_error(err, BJSON_ERR_OOM, sp->pull.total_offset, sp->pull.line, sp->pull.column,
                                  "out of memory");
                     return false;
                 }
@@ -2506,7 +2506,7 @@ BJSON_API void bjson_stream_parser_reset(bjson_stream_parser_t *sp, bjson_alloc_
         sp->has_root = false;
     }
     if (sp->has_pending_key) {
-        bj_str_destroy(sp->pull.alloc, &sp->pending_key);
+        bjson_priv_str_destroy(sp->pull.alloc, &sp->pending_key);
         sp->has_pending_key = false;
     }
     if (new_dom_alloc) {
@@ -2523,7 +2523,7 @@ BJSON_API void bjson_stream_parser_destroy(bjson_stream_parser_t *sp) {
         bjson_value_destroy(&sp->root);
     }
     if (sp->has_pending_key) {
-        bj_str_destroy(sp->pull.alloc, &sp->pending_key);
+        bjson_priv_str_destroy(sp->pull.alloc, &sp->pending_key);
     }
     if (sp->dom_stack) {
         bj_free(sp->pull.alloc, sp->dom_stack, sp->dom_cap * sizeof(bjson_value_t *), BJSON_DEFAULT_ALIGN);
@@ -2540,7 +2540,7 @@ BJSON_API size_t bjson_stream_parser_write_some(
 {
     bjson_error_clear(err);
     if (!sp || (len > 0 && !data)) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_stream_parser_write_some");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_stream_parser_write_some");
         return 0;
     }
     if (sp->pull.doc_done || len == 0) return 0;
@@ -2556,7 +2556,7 @@ static bool bj_skip_trailing_ws(bjson_pull_parser_t *sp_pull, const char *rem, s
     size_t i = 0;
     while (i < rem_len) {
         /* Continue an already-open trailing comment if split across chunks */
-        if (sp_pull->tok_mode == BJ_TOK_COMMENT) {
+        if (sp_pull->tok_mode == BJSON_PRIV_TOK_COMMENT) {
             char c = rem[i++];
             sp_pull->total_offset++;
             if (c == '\n') { sp_pull->line++; sp_pull->column = 1u; } else { sp_pull->column++; }
@@ -2564,16 +2564,16 @@ static bool bj_skip_trailing_ws(bjson_pull_parser_t *sp_pull, const char *rem, s
                 if (c == '/')      sp_pull->tok_sub = 1u;
                 else if (c == '*') sp_pull->tok_sub = 2u;
                 else {
-                    bj_set_error(err, BJSON_ERR_TRAILING_DATA, sp_pull->total_offset - 1u,
+                    bjson_priv_set_error(err, BJSON_ERR_TRAILING_DATA, sp_pull->total_offset - 1u,
                                  sp_pull->line, sp_pull->column - 1u, "trailing characters after JSON document");
                     return false;
                 }
             } else if (sp_pull->tok_sub == 1u) {
-                if (c == '\n') sp_pull->tok_mode = BJ_TOK_IDLE;
+                if (c == '\n') sp_pull->tok_mode = BJSON_PRIV_TOK_IDLE;
             } else if (sp_pull->tok_sub == 2u) {
                 if (c == '*') sp_pull->tok_sub = 3u;
             } else {
-                if (c == '/')      sp_pull->tok_mode = BJ_TOK_IDLE;
+                if (c == '/')      sp_pull->tok_mode = BJSON_PRIV_TOK_IDLE;
                 else if (c != '*') sp_pull->tok_sub = 2u;
             }
             continue;
@@ -2585,11 +2585,11 @@ static bool bj_skip_trailing_ws(bjson_pull_parser_t *sp_pull, const char *rem, s
 
         if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
         if (c == '/' && sp_pull->opts.allow_comments) {
-            sp_pull->tok_mode = BJ_TOK_COMMENT;
+            sp_pull->tok_mode = BJSON_PRIV_TOK_COMMENT;
             sp_pull->tok_sub  = 0u;
             continue;
         }
-        bj_set_error(err, BJSON_ERR_TRAILING_DATA, sp_pull->total_offset - 1u,
+        bjson_priv_set_error(err, BJSON_ERR_TRAILING_DATA, sp_pull->total_offset - 1u,
                      sp_pull->line, sp_pull->column - 1u,
                      "unexpected trailing character '%c' after root JSON value",
                      isprint((unsigned char)c) ? c : '?');
@@ -2606,7 +2606,7 @@ BJSON_API bool bjson_stream_parser_write(
 {
     bjson_error_clear(err);
     if (!sp || (len > 0 && !data)) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_stream_parser_write");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_stream_parser_write");
         return false;
     }
     if (len == 0) return true;
@@ -2625,13 +2625,13 @@ BJSON_API bool bjson_stream_parser_write(
 BJSON_API bool bjson_stream_parser_finish(bjson_stream_parser_t *sp, bjson_error_t *err) {
     bjson_error_clear(err);
     if (!sp) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null stream_parser");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null stream_parser");
         return false;
     }
     if (sp->pull.doc_done) {
         /* Reject unclosed trailing block comment after root value */
-        if (sp->pull.tok_mode == BJ_TOK_COMMENT && sp->pull.tok_sub != 1u) {
-            bj_set_error(err, BJSON_ERR_UNEXPECTED_EOF, sp->pull.total_offset,
+        if (sp->pull.tok_mode == BJSON_PRIV_TOK_COMMENT && sp->pull.tok_sub != 1u) {
+            bjson_priv_set_error(err, BJSON_ERR_UNEXPECTED_EOF, sp->pull.total_offset,
                          sp->pull.line, sp->pull.column, "unterminated trailing comment");
             return false;
         }
@@ -2668,7 +2668,7 @@ BJSON_API bool bjson_parse_n(
 {
     bjson_error_clear(err);
     if (!out_val || (len > 0 && !json)) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_parse_n");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_parse_n");
         return false;
     }
     bjson_value_init(out_val, dom_alloc);
@@ -2676,7 +2676,7 @@ BJSON_API bool bjson_parse_n(
     bjson_stream_parser_t sp;
     /* Use default heap for temporary parser scratch so DOM monotonic arena holds purely DOM nodes! */
     if (!bjson_stream_parser_init(&sp, opts, dom_alloc, bjson_default_alloc())) {
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return false;
     }
     bool ok = bjson_stream_parser_write(&sp, json ? json : "", len, err) &&
@@ -2694,7 +2694,7 @@ BJSON_API bool bjson_parse(
     bjson_error_t            *err)
 {
     if (!json_cstr) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null JSON string");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null JSON string");
         return false;
     }
     return bjson_parse_n(json_cstr, strlen(json_cstr), opts, dom_alloc, out_val, err);
@@ -2709,21 +2709,21 @@ BJSON_API bool bjson_parse_file(
 {
     bjson_error_clear(err);
     if (!filepath || !out_val) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_parse_file");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_parse_file");
         return false;
     }
     bjson_value_init(out_val, dom_alloc);
 
     FILE *fp = fopen(filepath, "rb");
     if (!fp) {
-        bj_set_error(err, BJSON_ERR_IO, 0, 0, 0, "cannot open '%s': %s", filepath, strerror(errno));
+        bjson_priv_set_error(err, BJSON_ERR_IO, 0, 0, 0, "cannot open '%s': %s", filepath, strerror(errno));
         return false;
     }
 
     bjson_stream_parser_t sp;
     if (!bjson_stream_parser_init(&sp, opts, dom_alloc, bjson_default_alloc())) {
         fclose(fp);
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return false;
     }
 
@@ -2739,7 +2739,7 @@ BJSON_API bool bjson_parse_file(
         }
         if (n < sizeof(chunk)) {
             if (ferror(fp)) {
-                bj_set_error(err, BJSON_ERR_IO, sp.pull.total_offset, sp.pull.line, sp.pull.column,
+                bjson_priv_set_error(err, BJSON_ERR_IO, sp.pull.total_offset, sp.pull.line, sp.pull.column,
                              "error reading '%s'", filepath);
                 ok = false;
             }
@@ -2773,7 +2773,7 @@ static bool bj_ser_push_frame(bjson_serializer_t *ser, const bjson_value_t *v) {
             ser->alloc, ncap * sizeof(bjson_ser_frame_t), BJSON_DEFAULT_ALIGN);
         if (!ns) {
             ser->failed = true;
-            bj_set_error(&ser->err, BJSON_ERR_OOM, 0, 0, 0, "out of memory in serializer");
+            bjson_priv_set_error(&ser->err, BJSON_ERR_OOM, 0, 0, 0, "out of memory in serializer");
             return false;
         }
         if (ser->depth > 0) memcpy(ns, ser->stack, ser->depth * sizeof(bjson_ser_frame_t));
@@ -2903,7 +2903,7 @@ static bool bj_ser_step_ast(bjson_serializer_t *ser) {
             ser->depth--;
             if (!isfinite(v->as.f64)) {
                 ser->failed = true;
-                bj_set_error(&ser->err, BJSON_ERR_NONFINITE_NUMBER, 0, 0, 0,
+                bjson_priv_set_error(&ser->err, BJSON_ERR_NONFINITE_NUMBER, 0, 0, 0,
                              "cannot serialize NaN or Infinity in RFC 8259 JSON");
                 return false;
             }
@@ -3054,7 +3054,7 @@ BJSON_API bool bjson_serializer_read(
     if (out_written) *out_written = 0;
     bjson_error_clear(err);
     if (!ser || (out_cap > 0 && !out_buf)) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_serializer_read");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_serializer_read");
         return false;
     }
     if (ser->failed) {
@@ -3143,14 +3143,14 @@ BJSON_API char *bjson_serialize(
     if (out_len) *out_len = 0;
     bjson_error_clear(err);
     if (!root) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root value");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root value");
         return NULL;
     }
 
     bjson_alloc_t *a = bj_resolve_alloc(alloc);
     bjson_serializer_t ser;
     if (!bjson_serializer_init(&ser, root, opts, bjson_default_alloc())) {
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return NULL;
     }
 
@@ -3159,7 +3159,7 @@ BJSON_API char *bjson_serialize(
     char *buf = (char *)bj_alloc(a, cap, 1u);
     if (!buf) {
         bjson_serializer_destroy(&ser);
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return NULL;
     }
 
@@ -3170,7 +3170,7 @@ BJSON_API char *bjson_serialize(
             if (!nb) {
                 bj_free(a, buf, cap, 1u);
                 bjson_serializer_destroy(&ser);
-                bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+                bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
                 return NULL;
             }
             memcpy(nb, buf, len);
@@ -3193,7 +3193,7 @@ BJSON_API char *bjson_serialize(
     char *exact = (char *)bj_alloc(a, len + 1u, 1u);
     if (!exact) {
         bj_free(a, buf, cap, 1u);
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return NULL;
     }
     if (len > 0) memcpy(exact, buf, len);
@@ -3211,12 +3211,12 @@ BJSON_API bool bjson_serialize_fp(
 {
     bjson_error_clear(err);
     if (!root || !fp) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_serialize_fp");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "invalid arguments to bjson_serialize_fp");
         return false;
     }
     bjson_serializer_t ser;
     if (!bjson_serializer_init(&ser, root, opts, bjson_default_alloc())) {
-        bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+        bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
         return false;
     }
 
@@ -3229,7 +3229,7 @@ BJSON_API bool bjson_serialize_fp(
             break;
         }
         if (got > 0 && fwrite(chunk, 1u, got, fp) != got) {
-            bj_set_error(err, BJSON_ERR_IO, 0, 0, 0, "fwrite failed during JSON serialization");
+            bjson_priv_set_error(err, BJSON_ERR_IO, 0, 0, 0, "fwrite failed during JSON serialization");
             ok = false;
             break;
         }
@@ -3258,7 +3258,7 @@ static bool bj_unescape_pointer_token(
     if (raw_len + 1u > stack_cap) {
         dst = (char *)bj_alloc(alloc, raw_len + 1u, 1u);
         if (!dst) {
-            bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+            bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
             return false;
         }
         *out_heap_cap = raw_len + 1u;
@@ -3269,7 +3269,7 @@ static bool bj_unescape_pointer_token(
         if (raw[i] == '~') {
             if (i + 1u >= raw_len || (raw[i + 1u] != '0' && raw[i + 1u] != '1')) {
                 if (*out_heap_cap > 0) bj_free(alloc, dst, *out_heap_cap, 1u);
-                bj_set_error(err, BJSON_ERR_INVALID_POINTER, i, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, i, 0, 0,
                              "invalid '~' escape in RFC 6901 JSON Pointer (must be ~0 or ~1)");
                 return false;
             }
@@ -3311,14 +3311,14 @@ BJSON_API const bjson_value_t *bjson_find_pointer(
 {
     bjson_error_clear(err);
     if (!root || !pointer) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root or JSON Pointer");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root or JSON Pointer");
         return NULL;
     }
     if (pointer[0] == '\0') {
         return root;
     }
     if (pointer[0] != '/') {
-        bj_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
                      "non-empty RFC 6901 JSON Pointer must begin with '/'");
         return NULL;
     }
@@ -3343,7 +3343,7 @@ BJSON_API const bjson_value_t *bjson_find_pointer(
             const bjson_value_t *next = bjson_obj_get_n(cur, tok, tok_len);
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
             if (!next) {
-                bj_set_error(err, BJSON_ERR_NOT_FOUND, 0, 0, 0, "object key not found at JSON Pointer");
+                bjson_priv_set_error(err, BJSON_ERR_NOT_FOUND, 0, 0, 0, "object key not found at JSON Pointer");
                 return NULL;
             }
             cur = next;
@@ -3352,19 +3352,19 @@ BJSON_API const bjson_value_t *bjson_find_pointer(
             bool valid_idx = bj_parse_array_index(tok, tok_len, &idx);
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
             if (!valid_idx) {
-                bj_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
                              "invalid RFC 6901 array index token");
                 return NULL;
             }
             if (idx >= cur->as.arr.size) {
-                bj_set_error(err, BJSON_ERR_INDEX_OUT_OF_RANGE, 0, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INDEX_OUT_OF_RANGE, 0, 0, 0,
                              "array index %zu out of range (size %zu)", idx, cur->as.arr.size);
                 return NULL;
             }
             cur = &cur->as.arr.items[idx];
         } else {
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
-            bj_set_error(err, BJSON_ERR_TYPE_MISMATCH, 0, 0, 0,
+            bjson_priv_set_error(err, BJSON_ERR_TYPE_MISMATCH, 0, 0, 0,
                          "cannot traverse scalar value with JSON Pointer");
             return NULL;
         }
@@ -3389,14 +3389,14 @@ BJSON_API bjson_value_t *bjson_set_pointer(
 {
     bjson_error_clear(err);
     if (!root || !pointer) {
-        bj_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root or JSON Pointer");
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_ARG, 0, 0, 0, "null root or JSON Pointer");
         return NULL;
     }
     if (pointer[0] == '\0') {
         return root;
     }
     if (pointer[0] != '/') {
-        bj_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
+        bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
                      "non-empty RFC 6901 JSON Pointer must begin with '/'");
         return NULL;
     }
@@ -3429,7 +3429,7 @@ BJSON_API bjson_value_t *bjson_set_pointer(
             bjson_value_t *next = bjson_obj_set_slot_n(cur, tok, tok_len);
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
             if (!next) {
-                bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+                bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
                 return NULL;
             }
             cur = next;
@@ -3442,24 +3442,24 @@ BJSON_API bjson_value_t *bjson_set_pointer(
             if (is_append || (valid_idx && idx == cur->as.arr.size)) {
                 bjson_value_t *next = bjson_arr_push_new(cur);
                 if (!next) {
-                    bj_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
+                    bjson_priv_set_error(err, BJSON_ERR_OOM, 0, 0, 0, "out of memory");
                     return NULL;
                 }
                 cur = next;
             } else if (valid_idx && idx < cur->as.arr.size) {
                 cur = &cur->as.arr.items[idx];
             } else if (!valid_idx) {
-                bj_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INVALID_POINTER, 0, 0, 0,
                              "invalid RFC 6901 array index token");
                 return NULL;
             } else {
-                bj_set_error(err, BJSON_ERR_INDEX_OUT_OF_RANGE, 0, 0, 0,
+                bjson_priv_set_error(err, BJSON_ERR_INDEX_OUT_OF_RANGE, 0, 0, 0,
                              "array index %zu out of range (size %zu)", idx, cur->as.arr.size);
                 return NULL;
             }
         } else {
             if (heap_cap > 0) bj_free(a, tok, heap_cap, 1u);
-            bj_set_error(err, BJSON_ERR_TYPE_MISMATCH, 0, 0, 0,
+            bjson_priv_set_error(err, BJSON_ERR_TYPE_MISMATCH, 0, 0, 0,
                          "cannot traverse scalar value with JSON Pointer");
             return NULL;
         }

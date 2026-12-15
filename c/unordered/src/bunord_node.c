@@ -21,8 +21,8 @@ BUNORD_API bool bunord_node_map_init(
     bunord_alloc_t    *alloc)
 {
     if (!m || key_size == 0) return false;
-    size_t val_off    = (val_size > 0) ? bu_align_up(key_size, BU_DEFAULT_ALIGN) : key_size;
-    size_t node_bytes = (val_size > 0) ? bu_align_up(val_off + val_size, BU_DEFAULT_ALIGN) : key_size;
+    size_t val_off    = (val_size > 0) ? bu_align_up(key_size, BUNORD_PRIV_DEFAULT_ALIGN) : key_size;
+    size_t node_bytes = (val_size > 0) ? bu_align_up(val_off + val_size, BUNORD_PRIV_DEFAULT_ALIGN) : key_size;
 
     m->ctrl        = NULL;
     m->nodes       = NULL;
@@ -43,14 +43,14 @@ BUNORD_API bool bunord_node_map_init(
 BUNORD_API void bunord_node_map_clear(bunord_node_map_t *m) {
     if (!m) return;
     if (m->ctrl && m->num_groups > 0) {
-        size_t cap = m->num_groups * BU_GROUP_WIDTH;
+        size_t cap = m->num_groups * BUNORD_PRIV_GROUP_WIDTH;
         for (size_t i = 0; i < cap; ++i) {
             if (bu_ctrl_is_occupied(m->ctrl[i]) && m->nodes[i]) {
-                bu_free(m->alloc, m->nodes[i], m->node_bytes, BU_DEFAULT_ALIGN);
+                bu_free(m->alloc, m->nodes[i], m->node_bytes, BUNORD_PRIV_DEFAULT_ALIGN);
                 m->nodes[i] = NULL;
             }
         }
-        memset(m->ctrl, BU_CTRL_EMPTY, cap);
+        memset(m->ctrl, BUNORD_PRIV_CTRL_EMPTY, cap);
         m->growth_left = m->num_groups * 14u;
     } else {
         m->growth_left = 0;
@@ -62,9 +62,9 @@ BUNORD_API void bunord_node_map_destroy(bunord_node_map_t *m) {
     if (!m) return;
     bunord_node_map_clear(m);
     if (m->ctrl) {
-        size_t cap = m->num_groups * BU_GROUP_WIDTH;
+        size_t cap = m->num_groups * BUNORD_PRIV_GROUP_WIDTH;
         bu_free(m->alloc, m->ctrl, cap, 16u);
-        bu_free(m->alloc, m->nodes, cap * sizeof(void *), BU_DEFAULT_ALIGN);
+        bu_free(m->alloc, m->nodes, cap * sizeof(void *), BUNORD_PRIV_DEFAULT_ALIGN);
     }
     m->ctrl        = NULL;
     m->nodes       = NULL;
@@ -74,7 +74,7 @@ BUNORD_API void bunord_node_map_destroy(bunord_node_map_t *m) {
 
 BUNORD_API size_t bunord_node_map_size(const bunord_node_map_t *m)     { return m ? m->size : 0; }
 BUNORD_API bool   bunord_node_map_empty(const bunord_node_map_t *m)    { return !m || m->size == 0; }
-BUNORD_API size_t bunord_node_map_capacity(const bunord_node_map_t *m) { return m ? (m->num_groups * BU_GROUP_WIDTH) : 0; }
+BUNORD_API size_t bunord_node_map_capacity(const bunord_node_map_t *m) { return m ? (m->num_groups * BUNORD_PRIV_GROUP_WIDTH) : 0; }
 
 static size_t bu_node_find_slot(const bunord_node_map_t *m, const void *key, uint64_t hash) {
     if (m->num_groups == 0) return SIZE_MAX;
@@ -84,11 +84,11 @@ static size_t bu_node_find_slot(const bunord_node_map_t *m, const void *key, uin
     size_t step = 0;
 
     for (;;) {
-        const uint8_t *grp = m->ctrl + g * BU_GROUP_WIDTH;
+        const uint8_t *grp = m->ctrl + g * BUNORD_PRIV_GROUP_WIDTH;
         uint32_t hit_mask = bu_group_match_h2(grp, h2);
         while (hit_mask != 0) {
             unsigned int bit = bu_ctz32(hit_mask);
-            size_t idx = g * BU_GROUP_WIDTH + bit;
+            size_t idx = g * BUNORD_PRIV_GROUP_WIDTH + bit;
             if (bu_eval_eq(m->nodes[idx], key, m->key_size, m->eq_fn, m->cb_ctx)) {
                 return idx;
             }
@@ -107,10 +107,10 @@ static size_t bu_node_find_insert_slot(const uint8_t *ctrl, size_t num_groups, u
     size_t g = (size_t)hash & mask;
     size_t step = 0;
     for (;;) {
-        const uint8_t *grp = ctrl + g * BU_GROUP_WIDTH;
+        const uint8_t *grp = ctrl + g * BUNORD_PRIV_GROUP_WIDTH;
         uint32_t avail = bu_group_match_empty_or_deleted(grp);
         if (avail != 0) {
-            return g * BU_GROUP_WIDTH + bu_ctz32(avail);
+            return g * BUNORD_PRIV_GROUP_WIDTH + bu_ctz32(avail);
         }
         step++;
         g = (g + step) & mask;
@@ -124,19 +124,19 @@ static bool bu_node_rehash_groups(bunord_node_map_t *m, size_t new_groups) {
     while (g < new_groups) g <<= 1u;
     new_groups = g;
 
-    size_t new_cap = new_groups * BU_GROUP_WIDTH;
+    size_t new_cap = new_groups * BUNORD_PRIV_GROUP_WIDTH;
     uint8_t *new_ctrl = (uint8_t *)bu_alloc(m->alloc, new_cap, 16u);
     if (!new_ctrl) return false;
-    void **new_nodes = (void **)bu_alloc(m->alloc, new_cap * sizeof(void *), BU_DEFAULT_ALIGN);
+    void **new_nodes = (void **)bu_alloc(m->alloc, new_cap * sizeof(void *), BUNORD_PRIV_DEFAULT_ALIGN);
     if (!new_nodes) {
         bu_free(m->alloc, new_ctrl, new_cap, 16u);
         return false;
     }
-    memset(new_ctrl, BU_CTRL_EMPTY, new_cap);
+    memset(new_ctrl, BUNORD_PRIV_CTRL_EMPTY, new_cap);
     memset(new_nodes, 0, new_cap * sizeof(void *));
 
     /* Transfer existing node pointers directly without moving/reallocating node memory! */
-    size_t old_cap = m->num_groups * BU_GROUP_WIDTH;
+    size_t old_cap = m->num_groups * BUNORD_PRIV_GROUP_WIDTH;
     for (size_t i = 0; i < old_cap; ++i) {
         if (bu_ctrl_is_occupied(m->ctrl[i])) {
             void *node = m->nodes[i];
@@ -149,7 +149,7 @@ static bool bu_node_rehash_groups(bunord_node_map_t *m, size_t new_groups) {
 
     if (m->ctrl) {
         bu_free(m->alloc, m->ctrl, old_cap, 16u);
-        bu_free(m->alloc, m->nodes, old_cap * sizeof(void *), BU_DEFAULT_ALIGN);
+        bu_free(m->alloc, m->nodes, old_cap * sizeof(void *), BUNORD_PRIV_DEFAULT_ALIGN);
     }
     m->ctrl        = new_ctrl;
     m->nodes       = new_nodes;
@@ -168,7 +168,7 @@ BUNORD_API bool bunord_node_map_reserve(bunord_node_map_t *m, size_t min_element
 
 BUNORD_API bool bunord_node_map_rehash(bunord_node_map_t *m, size_t min_buckets) {
     if (!m) return false;
-    size_t need_g = (min_buckets + BU_GROUP_WIDTH - 1u) / BU_GROUP_WIDTH;
+    size_t need_g = (min_buckets + BUNORD_PRIV_GROUP_WIDTH - 1u) / BUNORD_PRIV_GROUP_WIDTH;
     if (need_g == 0) need_g = 1u;
     return bu_node_rehash_groups(m, need_g);
 }
@@ -202,7 +202,7 @@ static void *bu_node_insert_impl(
         if (!bu_node_rehash_groups(m, next_g)) return NULL;
     }
 
-    void *node = bu_alloc(m->alloc, m->node_bytes, BU_DEFAULT_ALIGN);
+    void *node = bu_alloc(m->alloc, m->node_bytes, BUNORD_PRIV_DEFAULT_ALIGN);
     if (!node) return NULL;
     memcpy(node, key, m->key_size);
     if (m->val_size > 0) {
@@ -210,7 +210,7 @@ static void *bu_node_insert_impl(
     }
 
     size_t idx = bu_node_find_insert_slot(m->ctrl, m->num_groups, h);
-    if (m->ctrl[idx] == BU_CTRL_EMPTY) {
+    if (m->ctrl[idx] == BUNORD_PRIV_CTRL_EMPTY) {
         m->growth_left--;
     }
     m->ctrl[idx]  = bu_h2_tag(h);
@@ -252,15 +252,15 @@ BUNORD_API bool bunord_node_map_erase(bunord_node_map_t *m, const void *key) {
     size_t idx = bu_node_find_slot(m, key, h);
     if (idx == SIZE_MAX) return false;
 
-    bu_free(m->alloc, m->nodes[idx], m->node_bytes, BU_DEFAULT_ALIGN);
+    bu_free(m->alloc, m->nodes[idx], m->node_bytes, BUNORD_PRIV_DEFAULT_ALIGN);
     m->nodes[idx] = NULL;
 
-    size_t g = idx / BU_GROUP_WIDTH;
-    if (bu_group_match_empty(m->ctrl + g * BU_GROUP_WIDTH) != 0) {
-        m->ctrl[idx] = BU_CTRL_EMPTY;
+    size_t g = idx / BUNORD_PRIV_GROUP_WIDTH;
+    if (bu_group_match_empty(m->ctrl + g * BUNORD_PRIV_GROUP_WIDTH) != 0) {
+        m->ctrl[idx] = BUNORD_PRIV_CTRL_EMPTY;
         m->growth_left++;
     } else {
-        m->ctrl[idx] = BU_CTRL_DELETED;
+        m->ctrl[idx] = BUNORD_PRIV_CTRL_DELETED;
     }
     m->size--;
     return true;
@@ -277,7 +277,7 @@ BUNORD_API void bunord_node_iter_init(bunord_node_iter_t *it, const bunord_node_
 BUNORD_API bool bunord_node_iter_next(bunord_node_iter_t *it) {
     if (!it || !it->map || !it->map->ctrl) return false;
     const bunord_node_map_t *m = it->map;
-    size_t cap = m->num_groups * BU_GROUP_WIDTH;
+    size_t cap = m->num_groups * BUNORD_PRIV_GROUP_WIDTH;
     while (it->index < cap) {
         size_t i = it->index++;
         if (bu_ctrl_is_occupied(m->ctrl[i])) {

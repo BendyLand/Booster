@@ -126,7 +126,7 @@ struct basio_ctx {
     ba_task_t       *free_tasks;
 };
 
-BASIO_INTERNAL basio_alloc_t *ba_ctx_alloc(const basio_ctx_t *ctx) {
+BASIO_INTERNAL basio_alloc_t *basio_priv_ctx_alloc(const basio_ctx_t *ctx) {
     return ctx ? ctx->alloc : basio_default_alloc();
 }
 
@@ -307,7 +307,7 @@ BASIO_API bool basio_ctx_post(basio_ctx_t *ctx, basio_post_fn fn, void *user_dat
     return true;
 }
 
-BASIO_INTERNAL bool ba_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int err, void *ud) {
+BASIO_INTERNAL bool basio_priv_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int err, void *ud) {
     if (!ctx || !cb) return false;
     pthread_mutex_lock(&ctx->mtx);
     ba_task_t *t = ba_alloc_task_locked(ctx);
@@ -324,7 +324,7 @@ BASIO_INTERNAL bool ba_ctx_post_wait_cb(basio_ctx_t *ctx, basio_wait_cb cb, int 
     return true;
 }
 
-BASIO_INTERNAL bool ba_ctx_post_io_cb(basio_ctx_t *ctx, basio_io_cb cb, int err, size_t n, void *ud) {
+BASIO_INTERNAL bool basio_priv_ctx_post_io_cb(basio_ctx_t *ctx, basio_io_cb cb, int err, size_t n, void *ud) {
     if (!ctx || !cb) return false;
     pthread_mutex_lock(&ctx->mtx);
     ba_task_t *t = ba_alloc_task_locked(ctx);
@@ -1092,7 +1092,7 @@ static void ba_sigset_on_fd_ready(int err, void *user_data) {
 
 BASIO_API bool basio_signal_set_init(basio_signal_set_t *ss, basio_ctx_t *ctx) {
     if (!ss || !ctx) return false;
-    basio_alloc_t *a = ba_ctx_alloc(ctx);
+    basio_alloc_t *a = basio_priv_ctx_alloc(ctx);
     basio_signal_set_impl_t *im = (basio_signal_set_impl_t *)ba_alloc(a, sizeof(basio_signal_set_impl_t));
     if (!im) return false;
     memset(im, 0, sizeof(*im));
@@ -1132,7 +1132,7 @@ BASIO_API void basio_signal_set_destroy(basio_signal_set_t *ss) {
     if (im->pipe_fds[0] >= 0) close(im->pipe_fds[0]);
     if (im->pipe_fds[1] >= 0) close(im->pipe_fds[1]);
 #endif
-    ba_free(ba_ctx_alloc(im->ctx), im, sizeof(basio_signal_set_impl_t));
+    ba_free(basio_priv_ctx_alloc(im->ctx), im, sizeof(basio_signal_set_impl_t));
     ss->impl = NULL;
 }
 

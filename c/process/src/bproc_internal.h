@@ -64,6 +64,6 @@ static inline bool bp_set_nonblock(int fd, bool enable) {
 }
 
 /* Safe write avoiding fatal SIGPIPE on broken pipe without altering global sigaction */
-BPROC_INTERNAL ssize_t bp_write_nosigpipe(int fd, const void *buf, size_t len);
+BPROC_INTERNAL ssize_t bproc_priv_write_nosigpipe(int fd, const void *buf, size_t len);
 
 #endif /* BPROC_INTERNAL_H_INCLUDED */

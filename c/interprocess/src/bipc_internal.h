@@ -41,9 +41,9 @@
 #endif
 
 /* 3-state initialization marker for race-free OPEN_OR_CREATE across processes */
-#define BI_INIT_UNINITIALIZED 0u
-#define BI_INIT_DONE          2u
-#define BI_INIT_FAILED        3u
+#define BIPC_PRIV_INIT_UNINITIALIZED 0u
+#define BIPC_PRIV_INIT_DONE          2u
+#define BIPC_PRIV_INIT_FAILED        3u
 
 static inline void bi_set_err(int *out_err, int code) {
     if (out_err) *out_err = code;
@@ -86,11 +86,11 @@ static inline void bi_atomic_store_u32(uint32_t *ptr, uint32_t val) {
 
 /* Normalizes a Boost IPC name (e.g. "my_seg" or "/my_seg") with an optional prefix
  * (e.g. "/bipc_nmtx_") into a single-leading-slash POSIX shm/sem name. */
-BIPC_INTERNAL char *bi_make_posix_ipc_name(const char *prefix, const char *name);
+BIPC_INTERNAL char *bipc_priv_make_posix_ipc_name(const char *prefix, const char *name);
 
 /* Race-free helper to create or open + size + map a shared-memory control block.
  * Sets *out_created = true for the single creator responsible for initializing contents. */
-BIPC_INTERNAL bool bi_open_or_create_shm_block(
+BIPC_INTERNAL bool bipc_priv_open_or_create_shm_block(
     bipc_shm_t           *shm,
     bipc_mapped_region_t *reg,
     bipc_open_mode_t      mode,
@@ -100,7 +100,7 @@ BIPC_INTERNAL bool bi_open_or_create_shm_block(
     bool                 *out_created,
     int                  *out_err);
 
-/* Waits until *init_state == BI_INIT_DONE (or fails on BI_INIT_FAILED / timeout) */
-BIPC_INTERNAL bool bi_wait_for_init(const uint32_t *init_state, int *out_err);
+/* Waits until *init_state == BIPC_PRIV_INIT_DONE (or fails on BIPC_PRIV_INIT_FAILED / timeout) */
+BIPC_INTERNAL bool bipc_priv_wait_for_init(const uint32_t *init_state, int *out_err);
 
 #endif /* BIPC_INTERNAL_H_INCLUDED */

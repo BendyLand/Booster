@@ -8,7 +8,7 @@
 
 #include "bproc_internal.h"
 
-BPROC_INTERNAL ssize_t bp_write_nosigpipe(int fd, const void *buf, size_t len) {
+BPROC_INTERNAL ssize_t bproc_priv_write_nosigpipe(int fd, const void *buf, size_t len) {
     sigset_t pipe_set, old_set, pending_before;
     sigemptyset(&pipe_set);
     sigaddset(&pipe_set, SIGPIPE);
@@ -152,7 +152,7 @@ BPROC_API bool bproc_pipe_write(bproc_pipe_t *p, const void *buf, size_t count, 
         bp_set_err(out_err, EINVAL);
         return false;
     }
-    ssize_t w = bp_write_nosigpipe(p->write_fd, buf, count);
+    ssize_t w = bproc_priv_write_nosigpipe(p->write_fd, buf, count);
     if (w < 0) {
         bp_set_err(out_err, errno);
         return false;

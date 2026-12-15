@@ -398,9 +398,9 @@ BIPC_API bool bipc_sharable_mutex_unlock_sharable(bipc_sharable_mutex_t *rw, int
 /* -------------------------------------------------------------------------
  * 5. Named OS-Wide Synchronization Primitives (SHM-backed & POSIX sem_open)
  * ------------------------------------------------------------------------- */
-#define BI_PFX_NMTX  "/bipc_nmtx_"
-#define BI_PFX_NCOND "/bipc_ncnd_"
-#define BI_PFX_NRW   "/bipc_nrwl_"
+#define BIPC_PRIV_PFX_NMTX  "/bipc_nmtx_"
+#define BIPC_PRIV_PFX_NCOND "/bipc_ncnd_"
+#define BIPC_PRIV_PFX_NRW   "/bipc_nrwl_"
 
 typedef struct bi_nmtx_blk {
     uint32_t     init_state;
@@ -423,22 +423,22 @@ typedef struct bi_nrw_blk {
 BIPC_API bool bipc_named_mutex_open(bipc_named_mutex_t *nm, bipc_open_mode_t mode, const char *name, int *out_err) {
     if (!nm || !name) { bi_set_err(out_err, EINVAL); return false; }
     bool created = false;
-    if (!bi_open_or_create_shm_block(&nm->shm, &nm->reg, mode, BI_PFX_NMTX, name,
+    if (!bipc_priv_open_or_create_shm_block(&nm->shm, &nm->reg, mode, BIPC_PRIV_PFX_NMTX, name,
                                      sizeof(bi_nmtx_blk_t), &created, out_err)) {
         return false;
     }
     bi_nmtx_blk_t *blk = (bi_nmtx_blk_t *)bipc_mapped_region_addr(&nm->reg);
     if (created) {
         if (!bipc_mutex_init(&blk->mtx, out_err)) {
-            bi_atomic_store_u32(&blk->init_state, BI_INIT_FAILED);
+            bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_FAILED);
             (void)bipc_named_mutex_remove(name);
             bipc_named_mutex_close(nm);
             return false;
         }
-        bi_atomic_store_u32(&blk->init_state, BI_INIT_DONE);
+        bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_DONE);
         return true;
     }
-    if (!bi_wait_for_init(&blk->init_state, out_err)) {
+    if (!bipc_priv_wait_for_init(&blk->init_state, out_err)) {
         bipc_named_mutex_close(nm);
         return false;
     }
@@ -462,7 +462,7 @@ BIPC_API void bipc_named_mutex_close(bipc_named_mutex_t *nm) {
 }
 
 BIPC_API bool bipc_named_mutex_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name(BI_PFX_NMTX, name);
+    char *pname = bipc_priv_make_posix_ipc_name(BIPC_PRIV_PFX_NMTX, name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);
@@ -472,22 +472,22 @@ BIPC_API bool bipc_named_mutex_remove(const char *name) {
 BIPC_API bool bipc_named_cond_open(bipc_named_cond_t *nc, bipc_open_mode_t mode, const char *name, int *out_err) {
     if (!nc || !name) { bi_set_err(out_err, EINVAL); return false; }
     bool created = false;
-    if (!bi_open_or_create_shm_block(&nc->shm, &nc->reg, mode, BI_PFX_NCOND, name,
+    if (!bipc_priv_open_or_create_shm_block(&nc->shm, &nc->reg, mode, BIPC_PRIV_PFX_NCOND, name,
                                      sizeof(bi_ncond_blk_t), &created, out_err)) {
         return false;
     }
     bi_ncond_blk_t *blk = (bi_ncond_blk_t *)bipc_mapped_region_addr(&nc->reg);
     if (created) {
         if (!bipc_cond_init(&blk->cond, out_err)) {
-            bi_atomic_store_u32(&blk->init_state, BI_INIT_FAILED);
+            bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_FAILED);
             (void)bipc_named_cond_remove(name);
             bipc_named_cond_close(nc);
             return false;
         }
-        bi_atomic_store_u32(&blk->init_state, BI_INIT_DONE);
+        bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_DONE);
         return true;
     }
-    if (!bi_wait_for_init(&blk->init_state, out_err)) {
+    if (!bipc_priv_wait_for_init(&blk->init_state, out_err)) {
         bipc_named_cond_close(nc);
         return false;
     }
@@ -511,7 +511,7 @@ BIPC_API void bipc_named_cond_close(bipc_named_cond_t *nc) {
     bipc_shm_close(&nc->shm);
 }
 BIPC_API bool bipc_named_cond_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name(BI_PFX_NCOND, name);
+    char *pname = bipc_priv_make_posix_ipc_name(BIPC_PRIV_PFX_NCOND, name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);
@@ -521,22 +521,22 @@ BIPC_API bool bipc_named_cond_remove(const char *name) {
 BIPC_API bool bipc_named_sharable_mutex_open(bipc_named_sharable_mutex_t *nrw, bipc_open_mode_t mode, const char *name, int *out_err) {
     if (!nrw || !name) { bi_set_err(out_err, EINVAL); return false; }
     bool created = false;
-    if (!bi_open_or_create_shm_block(&nrw->shm, &nrw->reg, mode, BI_PFX_NRW, name,
+    if (!bipc_priv_open_or_create_shm_block(&nrw->shm, &nrw->reg, mode, BIPC_PRIV_PFX_NRW, name,
                                      sizeof(bi_nrw_blk_t), &created, out_err)) {
         return false;
     }
     bi_nrw_blk_t *blk = (bi_nrw_blk_t *)bipc_mapped_region_addr(&nrw->reg);
     if (created) {
         if (!bipc_sharable_mutex_init(&blk->rw, out_err)) {
-            bi_atomic_store_u32(&blk->init_state, BI_INIT_FAILED);
+            bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_FAILED);
             (void)bipc_named_sharable_mutex_remove(name);
             bipc_named_sharable_mutex_close(nrw);
             return false;
         }
-        bi_atomic_store_u32(&blk->init_state, BI_INIT_DONE);
+        bi_atomic_store_u32(&blk->init_state, BIPC_PRIV_INIT_DONE);
         return true;
     }
-    if (!bi_wait_for_init(&blk->init_state, out_err)) {
+    if (!bipc_priv_wait_for_init(&blk->init_state, out_err)) {
         bipc_named_sharable_mutex_close(nrw);
         return false;
     }
@@ -561,7 +561,7 @@ BIPC_API void bipc_named_sharable_mutex_close(bipc_named_sharable_mutex_t *nrw) 
     bipc_shm_close(&nrw->shm);
 }
 BIPC_API bool bipc_named_sharable_mutex_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name(BI_PFX_NRW, name);
+    char *pname = bipc_priv_make_posix_ipc_name(BIPC_PRIV_PFX_NRW, name);
     if (!pname) return false;
     bool ok = (shm_unlink(pname) == 0);
     free(pname);
@@ -580,7 +580,7 @@ BIPC_API bool bipc_named_sem_open(
     ns->sem = SEM_FAILED;
     ns->sem_name = NULL;
 
-    char *pname = bi_make_posix_ipc_name("/", name);
+    char *pname = bipc_priv_make_posix_ipc_name("/", name);
     if (!pname) { bi_set_err(out_err, EINVAL); return false; }
 
     sem_t *s = SEM_FAILED;
@@ -630,7 +630,7 @@ BIPC_API void bipc_named_sem_close(bipc_named_sem_t *ns) {
     ns->sem_name = NULL;
 }
 BIPC_API bool bipc_named_sem_remove(const char *name) {
-    char *pname = bi_make_posix_ipc_name("/", name);
+    char *pname = bipc_priv_make_posix_ipc_name("/", name);
     if (!pname) return false;
     bool ok = (sem_unlink(pname) == 0);
     free(pname);
