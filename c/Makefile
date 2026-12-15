@@ -30,6 +30,7 @@ LIBS := \
 	intrusive \
 	json \
 	lockfree \
+	log \
 	mqtt5 \
 	multiprecision \
 	process \
@@ -38,7 +39,9 @@ LIBS := \
 	random \
 	redis \
 	regex \
+	sort \
 	stacktrace \
+	test \
 	unordered \
 	url \
 	uuid
@@ -73,16 +76,16 @@ $(TEST_TARGETS): test-%:
 test: test-modules dist unity-test
 
 unity-test: dist
-	@echo "=== [1/4] 37-Header Unity Build (-O3 -Wshadow, *_IMPLEMENTATION) with $(CC) ==="
+	@echo "=== [1/4] 40-Header Unity Build (-O3 -Wshadow, *_IMPLEMENTATION) with $(CC) ==="
 	$(CC) $(UNITY_CFLAGS) -DUNITY_SINGLE_IMPL $(SINGLE_INCS) tests/unity_all.c $(SYS_LIBS) -o /tmp/booster_unity_impl
 	/tmp/booster_unity_impl
-	@echo "=== [2/4] 37-Header Unity Build (-O3 -Wshadow, *_HEADER_ONLY) with $(CC) ==="
+	@echo "=== [2/4] 40-Header Unity Build (-O3 -Wshadow, *_HEADER_ONLY) with $(CC) ==="
 	$(CC) $(UNITY_CFLAGS) -DUNITY_HEADER_ONLY $(SINGLE_INCS) tests/unity_all.c $(SYS_LIBS) -o /tmp/booster_unity_ho
 	/tmp/booster_unity_ho
 	@echo "=== [3/4] Flat dist/include/booster.h Umbrella Build (-O3 -Wshadow) with $(CC) ==="
 	$(CC) $(UNITY_CFLAGS) -DUNITY_UMBRELLA -Idist/include tests/unity_all.c $(SYS_LIBS) -o /tmp/booster_unity_umbrella
 	/tmp/booster_unity_umbrella
-	@echo "=== [4/4] 37-Shared-Library Unified Link (-O3 -Wshadow, all 37 lib*.so) with $(CC) ==="
+	@echo "=== [4/4] 40-Shared-Library Unified Link (-O3 -Wshadow, all 40 lib*.so) with $(CC) ==="
 	$(CC) $(UNITY_CFLAGS) $(PUBLIC_INCS) tests/unity_all.c $(SHARED_FLAGS) $(SYS_LIBS) -o /tmp/booster_unity_shared
 	/tmp/booster_unity_shared
 	rm -f /tmp/booster_unity_impl /tmp/booster_unity_ho /tmp/booster_unity_umbrella /tmp/booster_unity_shared

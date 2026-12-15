@@ -1,6 +1,6 @@
-# Booster C11 API Index & Agent Cheat-Sheet (37 Modules)
+# Booster C11 API Index & Agent Cheat-Sheet (40 Modules)
 
-Compact reference for using any of the 37 pure ISO C11 Boost ports under `c/` or via the flat `c/dist/include/` distribution.
+Compact reference for using any of the 40 pure ISO C11 Boost ports under `c/` or via the flat `c/dist/include/` distribution.
 
 ## 1. Inclusion & Linkage Patterns
 
@@ -13,7 +13,7 @@ Compact reference for using any of the 37 pure ISO C11 Boost ports under `c/` or
 #define BOOSTER_HEADER_ONLY      /* Or #define BOOSTER_IMPLEMENTATION in one .c TU */
 #include "booster.h"             /* Compile with: -Ic/dist/include */
 ```
-*(Use `#define BOOSTER_ENABLE_ALL` to enable all 37 libraries at once.)*
+*(Use `#define BOOSTER_ENABLE_ALL` to enable all 40 libraries at once.)*
 
 ### Pattern B: Standalone Individual Single Headers (`c/dist/include/<pfx>.h` or `c/<mod>/single_header/<pfx>.h`)
 - **Single-TU static linkage**: `#define <PFX>_HEADER_ONLY` before `#include "<pfx>.h"`.
@@ -21,7 +21,7 @@ Compact reference for using any of the 37 pure ISO C11 Boost ports under `c/` or
 - **Shared library**: `#include "<pfx>.h"` (`-Ic/<mod>/include`) and link `-Lc/<mod>/build -l<pfx>`.
 
 ### Pattern C: Zero-Dependency Cross-Module PMR Arena (`booster_alloc_t`)
-21 modules share the identical guarded `booster_alloc_t` callback ABI (`alloc_fn(bytes, align, ctx)`, `free_fn(ptr, bytes, align, ctx)`, `ctx`) with zero sibling `#include` dependencies. Pass `NULL` to any `booster_alloc_t *` parameter for default `malloc`/`free`, or plug `bcont`'s stack/arena allocators directly into sibling modules:
+24 modules share the identical guarded `booster_alloc_t` callback ABI (`alloc_fn(bytes, align, ctx)`, `free_fn(ptr, bytes, align, ctx)`, `ctx`) with zero sibling `#include` dependencies. Pass `NULL` to any `booster_alloc_t *` parameter for default `malloc`/`free`, or plug `bcont`'s stack/arena allocators directly into sibling modules:
 ```c
 unsigned char buf[65536];
 bcont_monotonic_t arena;
@@ -31,7 +31,7 @@ booster_alloc_t *pmr = bcont_monotonic_alloc(&arena); /* Plug into bjson, bunord
 
 ---
 
-## 2. Master Module Matrix (37 Libraries)
+## 2. Master Module Matrix (40 Libraries)
 
 | Module | Prefix | Header | Umbrella Flag | Impl / Header-Only Macro | PMR Alloc | Sys Link Flags |
 |---|---|---|---|---|---|---|
@@ -60,6 +60,7 @@ booster_alloc_t *pmr = bcont_monotonic_alloc(&arena); /* Plug into bjson, bunord
 | `intrusive` | `bintr` | `bintr.h` | `BOOSTER_ENABLE_INTRUSIVE` | `BINTR_IMPLEMENTATION` / `_HEADER_ONLY` | `bintr_alloc_t` | *(none)* |
 | `json` | `bjson` | `bjson.h` | `BOOSTER_ENABLE_JSON` | `BJSON_IMPLEMENTATION` / `_HEADER_ONLY` | `bjson_alloc_t` | `-lm` |
 | `lockfree` | `blf` | `blf.h` | `BOOSTER_ENABLE_LOCKFREE` | `BLF_IMPLEMENTATION` / `_HEADER_ONLY` | `blf_alloc_t` | `-pthread` |
+| `log` | `blog` | `blog.h` | `BOOSTER_ENABLE_LOG` | `BLOG_IMPLEMENTATION` / `_HEADER_ONLY` | `blog_alloc_t` | `-pthread` |
 | `mqtt5` | `bmqtt5` | `bmqtt5.h` | `BOOSTER_ENABLE_MQTT5` | `BMQTT5_IMPLEMENTATION` / `_HEADER_ONLY` | `bmqtt5_alloc_t` | *(none)* |
 | `multiprecision` | `bmp` | `bmp.h` | `BOOSTER_ENABLE_MULTIPRECISION` | `BMP_IMPLEMENTATION` / `_HEADER_ONLY` | `bmp_alloc_t` | `-lm` |
 | `process` | `bproc` | `bproc.h` | `BOOSTER_ENABLE_PROCESS` | `BPROC_IMPLEMENTATION` / `_HEADER_ONLY` | No | *(none)* |
@@ -68,7 +69,9 @@ booster_alloc_t *pmr = bcont_monotonic_alloc(&arena); /* Plug into bjson, bunord
 | `random` | `brand` | `brand.h` | `BOOSTER_ENABLE_RANDOM` | `BRAND_IMPLEMENTATION` / `_HEADER_ONLY` | No | `-lm` |
 | `redis` | `bredis` | `bredis.h` | `BOOSTER_ENABLE_REDIS` | `BREDIS_IMPLEMENTATION` / `_HEADER_ONLY` | `bredis_alloc_t` | *(none)* |
 | `regex` | `bregex` | `bregex.h` | `BOOSTER_ENABLE_REGEX` | `BREGEX_IMPLEMENTATION` / `_HEADER_ONLY` | No | *(none)* |
+| `sort` | `bsort` | `bsort.h` | `BOOSTER_ENABLE_SORT` | `BSORT_IMPLEMENTATION` / `_HEADER_ONLY` | `bsort_alloc_t` | `-pthread` |
 | `stacktrace` | `bstack` | `bstack.h` | `BOOSTER_ENABLE_STACKTRACE` | `BSTACK_IMPLEMENTATION` / `_HEADER_ONLY` | No | `-ldl -rdynamic` |
+| `test` | `btest` | `btest.h` | `BOOSTER_ENABLE_TEST` | `BTEST_IMPLEMENTATION` / `_HEADER_ONLY` | `btest_alloc_t` | `-lm` |
 | `unordered` | `bunord` | `bunord.h` | `BOOSTER_ENABLE_UNORDERED` | `BUNORD_IMPLEMENTATION` / `_HEADER_ONLY` | `bunord_alloc_t` | `-pthread` |
 | `url` | `burl` | `burl.h` | `BOOSTER_ENABLE_URL` | `BURL_IMPLEMENTATION` / `_HEADER_ONLY` | `burl_alloc_t` | *(none)* |
 | `uuid` | `buuid` | `buuid.h` | `BOOSTER_ENABLE_UUID` | `BUUID_IMPLEMENTATION` / `_HEADER_ONLY` | No | *(none)* |
@@ -116,6 +119,10 @@ booster_alloc_t *pmr = bcont_monotonic_alloc(&arena); /* Plug into bjson, bunord
   - *Entry points*: `bdll_init`, `bdll_load`, `bdll_load_self`, `bdll_unload`, `bdll_get_symbol`, `bdll_get_function`, `bdll_get_aliased_function`, `bdll_program_location`, `bdll_symbol_location`, `bdll_this_line_location`.
 - **`stacktrace` (`bstack.h`)**: `bstack_trace_t`, `bstack_frame_info_t`.
   - *Entry points*: `bstack_capture`, `bstack_resolve_frame`, `bstack_to_string`, `bstack_safe_dump_to_fd`, `bstack_safe_dump_to_file`, `bstack_read_safe_dump`.
+- **`log` (`blog.h`)**: `blog_logger_t`, `blog_record_t`, `blog_attr_t`, `blog_sink_t`, `blog_mem_sink_t`.
+  - *Entry points*: `blog_logger_create`, `blog_logger_enable_async`, `blog_logger_flush`, `blog_emitf`, `blog_emitf_attrs`, `blog_tls_push_attr`, `blog_tls_push_scope`, `blog_tls_ring_enable`, `blog_tls_ring_flush`, `blog_sink_add_console`, `blog_sink_add_rotating_file`, `blog_sink_add_mem`.
+- **`test` (`btest.h`)**: `btest_runner_t`, `btest_ctx_t`, `btest_gen_t`, `btest_prop_config_t`, `btest_bench_result_t`.
+  - *Entry points*: `btest_runner_init`, `btest_add_case`, `btest_add_case_with_fixture`, `btest_add_data_case`, `btest_run`, `btest_run_cli`, `btest_diff_strings`, `btest_diff_bytes`, `btest_prop_run`, `btest_bench_run`, `btest_report_junit_xml`, `btest_report_json`.
 
 ### Wire Protocols, Text, Serialization & CLI
 - **`beast` (`bbeast.h`)**: `bbeast_http_msg_t`, `bbeast_http_parser_t`, `bbeast_ws_decoder_t`.
@@ -136,6 +143,8 @@ booster_alloc_t *pmr = bcont_monotonic_alloc(&arena); /* Plug into bjson, bunord
   - *Entry points*: `bpo_desc_init`, `bpo_desc_add_specs`, `bpo_desc_format_help`, `bpo_vm_init`, `bpo_parse_cmdline`, `bpo_parse_config_file`, `bpo_parse_env`, `bpo_notify`, `bpo_vm_get_str`, `bpo_vm_get_i64`.
 - **`algorithm` (`balgo.h`)**: `balgo_bm_t`, `balgo_bmh_t`, `balgo_kmp_t`, `balgo_sv_t`.
   - *Entry points*: `balgo_bm_create`, `balgo_bm_search`, `balgo_kmp_search`, `balgo_all_of`, `balgo_is_sorted`, `balgo_clamp_i64`, `balgo_hex`, `balgo_unhex`, `balgo_str_trim`, `balgo_str_split_any_of`, `balgo_str_replace_all_copy`.
+- **`sort` (`bsort.h`)**: `bsort_str_view_t`, `bsort_err_t`.
+  - *Entry points*: `bsort_pdqsort`, `bsort_pdqsort_i64`, `bsort_pdqsort_f64`, `bsort_spreadsort_i64`, `bsort_spreadsort_u64`, `bsort_spreadsort_f64`, `bsort_spreadsort_cstr`, `bsort_spreadsort_by_u64`, `bsort_spinsort`, `bsort_block_indirect_sort`, `bsort_parallel_stable_sort`.
 
 ### Hashing, Checksums, Crypto, Time, Random, Endian, UUID & Math
 - **`hash2` (`bhash2.h`)**: `bhash2_hasher_t`, `bhash2_fnv1a64_t`, `bhash2_xxh64_t`, `bhash2_siphash_t`, `bhash2_sha256_t`, `bhash2_sha512_t`, `bhash2_hmac_sha256_t`, `bhash2_hmac_sha512_t`.

@@ -8,14 +8,14 @@ Pure ISO C11 ports of selected [Boost C++ Libraries](https://www.boost.org/), fo
 - **Simple Dual Distribution**: Every ported library under `c/<library>/` ships in two straightforward forms:
   1. **Single-Header-Only** (`single_header/<name>.h`) — drop-in header supporting `#define <PREFIX>_HEADER_ONLY` (single TU) or `#define <PREFIX>_IMPLEMENTATION` (`stb`-style multi-TU).
   2. **Single Linkable Shared Library** (`build/lib<name>.so` + `include/<name>.h`) — one clean `.so` artifact with hidden internal symbols and zero extra object/archive clutter.
-- **Zero External Dependencies & Full Unity Compatibility**: Standard C11 libc (+ POSIX/Linux for OS/IPC modules) only (`-std=c11 -Wall -Wextra -Wpedantic -Werror`), zero sibling `#include` dependencies, shared `booster_alloc_t` PMR allocator callback ABI across modules, and clean single-TU co-inclusion across all 37 single headers (`make -C c unity-test`).
+- **Zero External Dependencies & Full Unity Compatibility**: Standard C11 libc (+ POSIX/Linux for OS/IPC modules) only (`-std=c11 -Wall -Wextra -Wpedantic -Werror`), zero sibling `#include` dependencies, shared `booster_alloc_t` PMR allocator callback ABI across modules, and clean single-TU co-inclusion across all 40 single headers (`make -C c unity-test`).
 
 ## Repository Layout
 
 ```text
 booster/
 ├── boost_refs/         # Read-only Boost upstream tree kept strictly for reference
-└── c/                  # Pure C11 library implementations + 37-library unity harness
+└── c/                  # Pure C11 library implementations + 40-library unity harness
     ├── algorithm/      # Boost.Algorithm + Boost.StringAlgorithms (balgo)
     ├── asio/           # Boost.Asio epoll/poll reactor, timers, sockets, pool & channel (basio)
     ├── beast/          # Boost.Beast Sans-I/O HTTP/1.1, chunked TE & WebSocket codec (bbeast)
@@ -41,6 +41,7 @@ booster/
     ├── intrusive/      # Boost.Intrusive zero-alloc list, slist, rbtree, avltree & hashtable (bintr)
     ├── json/           # Boost.JSON arena DOM, pull/push stream_parser, serializer & Pointer (bjson)
     ├── lockfree/       # Boost.Lockfree C11 wait-free spsc, mpmc, stack & circular_buffer (blf)
+    ├── log/            # Boost.Log structured leveled logs, TLS ring, async worker & rotating sinks (blog)
     ├── mqtt5/          # Boost.MQTT5 Sans-I/O MQTT v5.0 packet codec, properties & topic matcher (bmqtt5)
     ├── multiprecision/ # Boost.Multiprecision arbitrary-precision Karatsuba/Knuth-D bigint (bmp)
     ├── process/        # Boost.Process launcher, stdio pipes, groups & pipelines (bproc)
@@ -49,20 +50,22 @@ booster/
     ├── random/         # Boost.Random xoshiro256**, pcg32, distributions & reservoir sampling (brand)
     ├── redis/          # Boost.Redis Sans-I/O RESP3 streaming AST parser & pipeline multiplexer (bredis)
     ├── regex/          # Boost.Regex state-machine compiler & non-recursive VM (bregex)
+    ├── sort/           # Boost.Sort hybrid radix spreadsort, branchless pdqsort & parallel sorts (bsort)
     ├── stacktrace/     # Boost.Stacktrace zero-alloc unwind capture, dladdr & crash safe_dump (bstack)
+    ├── test/           # Boost.Test suites, siglongjmp isolation, diffs, shrinking fuzz & bench (btest)
     ├── unordered/      # Boost.Unordered 16-way flat/node/concurrent maps & hash (bunord)
     ├── url/            # Boost.URL zero-alloc RFC 3986 URI view, pct-codec & resolver (burl)
     ├── uuid/           # Boost.UUID 128-bit UUIDv4, UUIDv5 (SHA-1) & monotonic UUIDv7 (buuid)
     ├── API_INDEX.md    # Compact agent-ready cheat-sheet of prefixes, macros, allocators & APIs
-    ├── Makefile        # Parallel 37-module root build, test, dist & -O3/-Wshadow unity runner
-    ├── dist/include/   # Flat export of all 37 single headers + opt-in booster.h umbrella header
-    ├── tests/unity_all.c # 37-header single-TU (-O3 -Wshadow), umbrella & 37-.so link torture test
+    ├── Makefile        # Parallel 40-module root build, test, dist & -O3/-Wshadow unity runner
+    ├── dist/include/   # Flat export of all 40 single headers + opt-in booster.h umbrella header
+    ├── tests/unity_all.c # 40-header single-TU (-O3 -Wshadow), umbrella & 40-.so link torture test
     └── tools/export_dist.py # Exporter populating c/dist/include/ and generating booster.h
 ```
 
 > **Note:** `boost_refs/` is strictly read-only reference material and is ignored by Git. All C implementations live under `c/`.
 
-## Implemented Libraries (37 Modules)
+## Implemented Libraries (40 Modules)
 
 | Library | Path | Shared Library | Single Header | Description |
 |---|---|---|---|---|
@@ -91,6 +94,7 @@ booster/
 | **Intrusive** (`bintr`) | [`c/intrusive`](c/intrusive/README.md) | `c/intrusive/build/libbintr.so` | `c/intrusive/single_header/bintr.h` | 100% zero-allocation `offsetof`-hooked `list`, cached-tail `slist`, Red-Black `rbtree`, height-balanced `avltree`, and cached-hash caller-bucket `hashtable`. |
 | **JSON** (`bjson`) | [`c/json`](c/json/README.md) | `c/json/build/libbjson.so` | `c/json/single_header/bjson.h` | Monotonic arena-backed 8-kind DOM (`object`, `array`, SSO `string`, `int64`, `uint64`, `double`, `bool`, `null`), byte-chunked pull & push `stream_parser`, compact/pretty pull-buffer `serializer`, and RFC 6901 JSON Pointer (`"/a/b/0"`). |
 | **Lockfree** (`blf`) | [`c/lockfree`](c/lockfree/README.md) | `c/lockfree/build/libblf.so` | `c/lockfree/single_header/blf.h` | C11 `<stdatomic.h>` wait-free `spsc_queue`, lock-free Vyukov bounded `mpmc` queue, ABA-safe lock-free MPMC `stack`, overwriting power-of-two ring, and `Boost.Circular_Buffer` (`linearize`, `rotate`, `set_capacity`). |
+| **Log** (`blog`) | [`c/log`](c/log/README.md) | `c/log/build/libblog.so` | `c/log/single_header/blog.h` | Structured leveled logging (`TRACE`..`FATAL`) with atomic severity gates, typed KV attributes + `_Thread_local` scoped attributes & flight-recorder trace ring, MPSC async worker queue, Text & JSONL formatters, and console/memory/rotating-file sinks. |
 | **MQTT5** (`bmqtt5`) | [`c/mqtt5`](c/mqtt5/README.md) | `c/mqtt5/build/libbmqtt5.so` | `c/mqtt5/single_header/bmqtt5.h` | Sans-I/O OASIS MQTT v5.0 wire codec for all 15 control packets, variable-byte integers, full MQTT 5.0 Properties, incremental stream framing, `$SYS`/`+`/`#`/`$share` topic filter matcher, Packet-ID pool, and Topic Alias table. |
 | **Multiprecision** (`bmp`) | [`c/multiprecision`](c/multiprecision/README.md) | `c/multiprecision/build/libbmp.so` | `c/multiprecision/single_header/bmp.h` | Arbitrary-precision signed integer (`cpp_int`) with schoolbook + Karatsuba multiplication, Knuth Algorithm D base-$2^{32}$ multi-limb `divmod`, `powm` modular exponentiation, `gcd`/`lcm`, two's-complement bitwise ops, and base 2..36 I/O. |
 | **Process** (`bproc`) | [`c/process`](c/process/README.md) | `c/process/build/libbproc.so` | `c/process/single_header/bproc.h` | Subprocess management with `FD_CLOEXEC` synchronous exec-error propagation, `search_path`, mutable environment blocks, pipes & stdio redirection (`null`, files, `2>&1`), `wait_for`, `interrupt`/`request_exit`/`terminate`, POSIX process groups, zombie-free `spawn`, `poll()`-multiplexed `capture`, and multi-stage pipelines. |
@@ -99,7 +103,9 @@ booster/
 | **Random** (`brand`) | [`c/random`](c/random/README.md) | `c/random/build/libbrand.so` | `c/random/single_header/brand.h` | Explicit-state `xoshiro256**` (with `jump`/`long_jump`), `pcg32` (with O(log N) `advance`), and `splitmix64` PRNGs, unbiased uniform integer/real & Marsaglia Polar normal distributions, Fisher-Yates `shuffle`, and Algorithm L reservoir sampling. |
 | **Redis** (`bredis`) | [`c/redis`](c/redis/README.md) | `c/redis/build/libbredis.so` | `c/redis/single_header/bredis.h` | Sans-I/O incremental RESP3 & RESP2 streaming AST parser (maps, sets, attributes, verbatim strings, big numbers, blob errors, chunked streams, `>` push frames), pipelined command builder, and session multiplexer. |
 | **Regex** (`bregex`) | [`c/regex`](c/regex/README.md) | `c/regex/build/libbregex.so` | `c/regex/single_header/bregex.h` | Arena-compiled regex state machine with 256-bit startmap, non-recursive explicit-stack backtracking VM, POSIX leftmost-longest mode, streaming partial matches, Perl/Boost/Sed replacement formatting, iterators, and POSIX `regcomp`/`regexec` compatibility. |
+| **Sort** (`bsort`) | [`c/sort`](c/sort/README.md) | `c/sort/build/libbsort.so` | `c/sort/single_header/bsort.h` | Hybrid MSB radix + comparison `spreadsort` (integers, sign-projected IEEE-754 floats, and American-Flag strings), branchless BlockOffsets `pdqsort`, adaptive stable `spinsort`, and multi-threaded `block_indirect_sort` + `parallel_stable_sort`. |
 | **Stacktrace** (`bstack`) | [`c/stacktrace`](c/stacktrace/README.md) | `c/stacktrace/build/libbstack.so` | `c/stacktrace/single_header/bstack.h` | Zero-allocation `_Unwind_Backtrace` stack capture, `dladdr` symbol/module/offset frame resolution, human-readable trace formatting, and async-signal-safe `safe_dump_to_fd` / `safe_dump_to_file` crash handlers. |
+| **Test** (`btest`) | [`c/test`](c/test/README.md) | `c/test/build/libbtest.so` | `c/test/single_header/btest.h` | Explicit-context test suites, fixtures & parameterized cases, `sigaltstack`/`sigaction`/`siglongjmp` crash isolation, unified line & hex diffs, shrinking property/fuzz runner, `CLOCK_MONOTONIC` micro-benchmarker, and HRF/JUnit XML/JSON reporters. |
 | **Unordered** (`bunord`) | [`c/unordered`](c/unordered/README.md) | `c/unordered/build/libbunord.so` | `c/unordered/single_header/bunord.h` | 16-way SSE2/SWAR open-addressing `unordered_flat_map`/`set`, pointer-stable `unordered_node_map`/`set`, sharded rwlock `concurrent_flat_map`/`set` with visitation API, and `Boost.Container_Hash` (`hash_bytes`, `hash_combine`, `hash_range`, scalar/string hashes). |
 | **URL** (`burl`) | [`c/url`](c/url/README.md) | `c/url/build/libburl.so` | `c/url/single_header/burl.h` | Zero-allocation RFC 3986 URI / URI-reference / origin-form view parser (IPv4/IPv6/IPvFuture/userinfo), lazy query-parameter & path-segment iterators, percent-encoding/decoding, RFC 3986 Section 5.2 reference resolution, and normalization. |
 | **UUID** (`buuid`) | [`c/uuid`](c/uuid/README.md) | `c/uuid/build/libbuuid.so` | `c/uuid/single_header/buuid.h` | 128-bit RFC 4122 / RFC 9562 UUIDv4 (random), UUIDv5 (one-shot & streaming SHA-1 namespace), and monotonic time-ordered UUIDv7, plus canonical/braced/hex/URN string and 16-byte binary conversion. |
@@ -119,13 +125,13 @@ CMake is also supported in each library directory (`cmake -B build_cmake && cmak
 
 ### Root Parallel Build, Flat `c/dist/` Distribution & Unity Check
 
-From the repository root, [`c/Makefile`](c/Makefile) builds and tests all 37 modules in parallel, populates `c/dist/include/` (all 37 single headers in one flat folder alongside an opt-in `booster.h` umbrella header), and runs the `-std=c11 -O3 -Wall -Wextra -Wpedantic -Wshadow -Werror` 37-way collision torture test:
+From the repository root, [`c/Makefile`](c/Makefile) builds and tests all 40 modules in parallel, populates `c/dist/include/` (all 40 single headers in one flat folder alongside an opt-in `booster.h` umbrella header), and runs the `-std=c11 -O3 -Wall -Wextra -Wpedantic -Wshadow -Werror` 40-way collision torture test:
 
 ```bash
-make -C c all         # Parallel build of all 37 modules + exports c/dist/include/
-make -C c dist        # Exports all 37 single headers + booster.h to c/dist/include/
-make -C c unity-test  # 37-way -O3 -Wshadow unity build (*_IMPLEMENTATION, *_HEADER_ONLY, booster.h & 37 .so link)
-make -C c test        # Runs all 37 module test suites in parallel + unity-test
+make -C c all         # Parallel build of all 40 modules + exports c/dist/include/
+make -C c dist        # Exports all 40 single headers + booster.h to c/dist/include/
+make -C c unity-test  # 40-way -O3 -Wshadow unity build (*_IMPLEMENTATION, *_HEADER_ONLY, booster.h & 40 .so link)
+make -C c test        # Runs all 40 module test suites in parallel + unity-test
 ```
 
 See [`c/API_INDEX.md`](c/API_INDEX.md) for a compact cheat-sheet of every module's prefix, `BOOSTER_ENABLE_*` / `*_IMPLEMENTATION` macros, `booster_alloc_t` PMR support, and main entry-point functions.

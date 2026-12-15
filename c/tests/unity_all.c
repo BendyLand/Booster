@@ -1,12 +1,12 @@
 /*
- * c/tests/unity_all.c - 37-Way Collision, Strict-Aliasing, & Umbrella Torture Test
+ * c/tests/unity_all.c - 40-Way Collision, Strict-Aliasing, & Umbrella Torture Test
  *
  * Compiled with `-std=c11 -O3 -Wall -Wextra -Wpedantic -Wshadow -Werror` under
  * both Clang and GCC across four configurations:
- *   1. -DUNITY_SINGLE_IMPL  : All 37 single_header/<pfx>.h with *_IMPLEMENTATION
- *   2. -DUNITY_HEADER_ONLY  : All 37 single_header/<pfx>.h with *_HEADER_ONLY
+ *   1. -DUNITY_SINGLE_IMPL  : All 40 single_header/<pfx>.h with *_IMPLEMENTATION
+ *   2. -DUNITY_HEADER_ONLY  : All 40 single_header/<pfx>.h with *_HEADER_ONLY
  *   3. -DUNITY_UMBRELLA     : c/dist/include/booster.h with BOOSTER_ENABLE_ALL + BOOSTER_HEADER_ONLY
- *   4. (default)            : All 37 public include/<pfx>.h linked against all 37 lib<pfx>.so
+ *   4. (default)            : All 40 public include/<pfx>.h linked against all 40 lib<pfx>.so
  */
 
 #if defined(UNITY_UMBRELLA)
@@ -44,6 +44,7 @@
 #    define BINTR_HEADER_ONLY
 #    define BJSON_HEADER_ONLY
 #    define BLF_HEADER_ONLY
+#    define BLOG_HEADER_ONLY
 #    define BMP_HEADER_ONLY
 #    define BMQTT5_HEADER_ONLY
 #    define BPO_HEADER_ONLY
@@ -52,7 +53,9 @@
 #    define BRAND_HEADER_ONLY
 #    define BREDIS_HEADER_ONLY
 #    define BREGEX_HEADER_ONLY
+#    define BSORT_HEADER_ONLY
 #    define BSTACK_HEADER_ONLY
+#    define BTEST_HEADER_ONLY
 #    define BUNORD_HEADER_ONLY
 #    define BURL_HEADER_ONLY
 #    define BUUID_HEADER_ONLY
@@ -82,6 +85,7 @@
 #    define BINTR_IMPLEMENTATION
 #    define BJSON_IMPLEMENTATION
 #    define BLF_IMPLEMENTATION
+#    define BLOG_IMPLEMENTATION
 #    define BMP_IMPLEMENTATION
 #    define BMQTT5_IMPLEMENTATION
 #    define BPO_IMPLEMENTATION
@@ -90,7 +94,9 @@
 #    define BRAND_IMPLEMENTATION
 #    define BREDIS_IMPLEMENTATION
 #    define BREGEX_IMPLEMENTATION
+#    define BSORT_IMPLEMENTATION
 #    define BSTACK_IMPLEMENTATION
+#    define BTEST_IMPLEMENTATION
 #    define BUNORD_IMPLEMENTATION
 #    define BURL_IMPLEMENTATION
 #    define BUUID_IMPLEMENTATION
@@ -121,6 +127,7 @@
 #  include "bintr.h"
 #  include "bjson.h"
 #  include "blf.h"
+#  include "blog.h"
 #  include "bmp.h"
 #  include "bmqtt5.h"
 #  include "bpo.h"
@@ -129,7 +136,9 @@
 #  include "brand.h"
 #  include "bredis.h"
 #  include "bregex.h"
+#  include "bsort.h"
 #  include "bstack.h"
+#  include "btest.h"
 #  include "bunord.h"
 #  include "burl.h"
 #  include "buuid.h"
@@ -149,12 +158,12 @@
 
 int main(void) {
     /* 1. Zero-heap stack-backed PMR monotonic arena from c/container */
-    unsigned char arena_buf[65536];
+    unsigned char arena_buf[131072];
     bcont_monotonic_t mono;
     bcont_monotonic_init(&mono, arena_buf, sizeof(arena_buf), bcont_null_alloc());
     booster_alloc_t *pmr = bcont_monotonic_alloc(&mono);
 
-    /* 2. Plug PMR arena directly into dynamic_bitset, bloom, multiprecision, geometry, fiber */
+    /* 2. Plug PMR arena directly into dynamic_bitset, bloom, multiprecision, geometry, fiber, log, test */
     bdbitset_t bits;
     UNITY_CHECK(bdbitset_init_from_u64(&bits, 64u, 0xDEADBEEFCAFEBABEULL, pmr) == 0);
 
@@ -172,7 +181,21 @@ int main(void) {
     UNITY_CHECK(bfiber_sched_init(&sched, pmr) == 0);
     bfiber_sched_destroy(&sched);
 
-    /* 3. Smoke-test core leaf & domain modules together */
+    blog_logger_t *lg = blog_logger_create("unity", BLOG_LEVEL_INFO, pmr);
+    UNITY_CHECK(lg != NULL && blog_logger_should_log(lg, BLOG_LEVEL_WARN));
+    blog_logger_destroy(lg);
+
+    btest_runner_t tr;
+    UNITY_CHECK(btest_runner_init(&tr, pmr));
+    UNITY_CHECK(btest_filter_match("math/*_edge*", "math/float_edge_1"));
+    btest_runner_destroy(&tr);
+
+    /* 3. Smoke-test sort & core leaf/domain modules together */
+    int32_t sort_vals[8] = {42, -7, 19, 0, -100, 19, 88, 3};
+    UNITY_CHECK(bsort_spreadsort_i32(sort_vals, 8u, pmr) == 0);
+    UNITY_CHECK(bsort_is_sorted(sort_vals, 8u, sizeof(int32_t), bsort_cmp_i32, NULL));
+    UNITY_CHECK(sort_vals[0] == -100 && sort_vals[7] == 88);
+
     UNITY_CHECK(bcrc32("123456789", 9u) == 0xCBF43926u);
     UNITY_CHECK(!buuid_is_nil(buuid_ns_dns()));
     UNITY_CHECK(bendian_reverse_u32(0x12345678u) == 0x78563412u);
@@ -213,6 +236,6 @@ int main(void) {
     UNITY_CHECK(bmqtt5_varint_size(128u) == 2u);
 
     bcont_monotonic_destroy(&mono);
-    printf("OK: All 37 Booster C11 libraries compiled, linked, and interoperated cleanly!\n");
+    printf("OK: All 40 Booster C11 libraries compiled, linked, and interoperated cleanly!\n");
     return 0;
 }
