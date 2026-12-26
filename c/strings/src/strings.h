@@ -2,18 +2,21 @@
 
 #include <stdlib.h>
 
-#define DEFAULT_CAP 10
-#define MAX_STATIC_LEN 1024
+#define STR_DEFAULT_CAP 10
+#define STR_MAX_STATIC_LEN 1024
 
 typedef enum STR_ERROR
 {
-	OK = 0,
-	MALLOC_FAILURE = 1,
-	INVALID_CAPACITY = 2,
-	REALLOC_FAILURE = 3,
-	INVALID_FREE = 4,
-	INVALID_MOVE = 5,
-	INVALID_SLICE = 6,
+	STR_OK = 0,
+	STR_MALLOC_FAILURE = 1,
+	STR_INVALID_CAPACITY = 2,
+	STR_REALLOC_FAILURE = 3,
+	STR_INVALID_FREE = 4,
+	STR_INVALID_MOVE = 5,
+	STR_INVALID_SLICE = 6,
+	STR_INVALID_CONTAINER = 7,
+	STR_TOO_LONG = 8,
+	STR_INVALID_INPUT = 9,
 } STR_ERROR;
 
 typedef struct String
@@ -30,7 +33,7 @@ STR_ERROR string_init_w_cap(String* str, size_t cap);
 
 // Maintenance
 STR_ERROR string_grow_capacity(String* str, size_t cap);
-STR_ERROR string_duplicate(String* src, String* dst);
+STR_ERROR string_duplicate(const String* src, String* dst);
 STR_ERROR string_move(String* src, String* dst);
 
 // Manipulation
