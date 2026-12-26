@@ -59,11 +59,11 @@ objdir_strings_Debug_x86_64 = obj/x86_64/Debug/strings
 targetdir_strings_Debug_x86_64 = ../bin/x86_64/Debug
 target_strings_Debug_x86_64 = libstrings.a
 
+build obj/x86_64/Debug/strings/arena.o: cc_gcc ../src/arena.c
+  cflags = $cflags_strings_Debug_x86_64
 build obj/x86_64/Debug/strings/strings.o: cc_gcc ../src/strings.c
   cflags = $cflags_strings_Debug_x86_64
-build obj/x86_64/Debug/strings/strings_arena.o: cc_gcc ../src/strings_arena.c
-  cflags = $cflags_strings_Debug_x86_64
-build ../bin/x86_64/Debug/libstrings.a: ar_gcc obj/x86_64/Debug/strings/strings.o obj/x86_64/Debug/strings/strings_arena.o
+build ../bin/x86_64/Debug/libstrings.a: ar_gcc obj/x86_64/Debug/strings/arena.o obj/x86_64/Debug/strings/strings.o
 
 # Configuration: strings_Release_x86_64
 
@@ -74,11 +74,11 @@ objdir_strings_Release_x86_64 = obj/x86_64/Release/strings
 targetdir_strings_Release_x86_64 = ../bin/x86_64/Release
 target_strings_Release_x86_64 = libstrings.a
 
+build obj/x86_64/Release/strings/arena.o: cc_gcc ../src/arena.c
+  cflags = $cflags_strings_Release_x86_64
 build obj/x86_64/Release/strings/strings.o: cc_gcc ../src/strings.c
   cflags = $cflags_strings_Release_x86_64
-build obj/x86_64/Release/strings/strings_arena.o: cc_gcc ../src/strings_arena.c
-  cflags = $cflags_strings_Release_x86_64
-build ../bin/x86_64/Release/libstrings.a: ar_gcc obj/x86_64/Release/strings/strings.o obj/x86_64/Release/strings/strings_arena.o
+build ../bin/x86_64/Release/libstrings.a: ar_gcc obj/x86_64/Release/strings/arena.o obj/x86_64/Release/strings/strings.o
 
 # Build targets
 
