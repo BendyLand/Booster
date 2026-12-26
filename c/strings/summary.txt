@@ -1,0 +1,218 @@
+// strings.h
+#pragma once
+
+#include <stdlib.h>
+
+#define DEFAULT_CAP 10
+#define MAX_STATIC_LEN 1024
+
+typedef enum STR_ERROR
+{
+	OK = 0,
+	MALLOC_FAILURE = 1,
+	INVALID_CAPACITY = 2,
+	REALLOC_FAILURE = 3,
+	INVALID_FREE = 4,
+	INVALID_MOVE = 5,
+	INVALID_SLICE = 6,
+} STR_ERROR;
+
+typedef struct String
+{
+	char* data;
+	size_t length;
+	size_t capacity;
+} String;
+
+// Setup
+STR_ERROR string_init_empty(String* str);
+STR_ERROR string_init_from(String* str, const char* text);
+STR_ERROR string_init_w_cap(String* str, size_t cap);
+
+// Maintenance
+STR_ERROR string_grow_capacity(String* str, size_t cap);
+STR_ERROR string_duplicate(String* src, String* dst);
+STR_ERROR string_move(String* src, String* dst);
+
+// Manipulation
+STR_ERROR string_append(String* str, const char* text);
+STR_ERROR string_clear(String* str);
+STR_ERROR string_slice_to(String* str, size_t to);
+STR_ERROR string_slice_from(String* str, size_t from);
+STR_ERROR string_slice(String* str, size_t from, size_t to);
+
+// Teardown
+STR_ERROR string_free(String* str);
+
+// strings_arena.h
+
+// strings.c
+#include <string.h>
+#include "strings.h"
+
+STR_ERROR string_init_empty(String* str)
+{
+	str->data = (char*)malloc(DEFAULT_CAP);
+	if (!str->data) {
+		return MALLOC_FAILURE;
+	}
+	str->data[0] = '\0';
+	str->length = 0;
+	str->capacity = DEFAULT_CAP;
+	return OK;
+}
+
+STR_ERROR string_init_from(String* str, const char* text)
+{
+	size_t len = strlen(text);
+	size_t cap = len > 0 ? len * 2 : DEFAULT_CAP;
+	str->data = (char*)malloc(cap);
+	if (!str->data) {
+		return MALLOC_FAILURE;
+	}
+	memcpy(str->data, text, len);
+	str->data[len] = '\0';
+	str->length = len;
+	str->capacity = cap;
+	return OK;
+}
+
+STR_ERROR string_init_w_cap(String* str, size_t cap)
+{
+	if (cap == 0) return INVALID_CAPACITY;
+	str->data = (char*)malloc(cap);
+	if (!str->data) {
+		return MALLOC_FAILURE;
+	}
+	str->data[0] = '\0';
+	str->length = 0;
+	str->capacity = cap;
+	return OK;
+}
+
+STR_ERROR string_grow_capacity(String* str, size_t cap)
+{
+	if (cap <= str->capacity) {
+		return INVALID_CAPACITY;
+	}
+	char* temp = (char*)realloc(str->data, cap);
+	if (!temp) {
+		return REALLOC_FAILURE;
+	}
+	str->data = temp;
+	temp = NULL;
+	str->capacity = cap;
+	return OK;
+}
+
+STR_ERROR string_duplicate(String* src, String* dst)
+{
+	dst->data = (char*)malloc(src->capacity);
+	if (!dst->data) {
+		return MALLOC_FAILURE;
+	}
+	strncpy(dst->data, src->data, src->length);
+	dst->data[src->length] = '\0';
+	dst->capacity = src->capacity;
+	dst->length = src->length;
+	return OK;
+}
+
+STR_ERROR string_move(String* src, String* dst)
+{
+	if (!src || !src->data || !dst) return INVALID_MOVE;
+	if (src == dst) return OK;
+	dst->data = src->data;
+	dst->capacity = src->capacity;
+	dst->length = src->length;
+	src->length = 0;
+	src->capacity = 0;
+	src->data = NULL;
+	src = NULL;
+	return OK;
+}
+
+STR_ERROR string_free(String* str)
+{
+	if (str && str->data) {
+		free(str->data);
+		str->data = NULL;
+		str->length = 0;
+		str->capacity = 0;
+		return OK;
+	}
+	return INVALID_FREE;
+}
+
+STR_ERROR string_append(String* str, const char* text)
+{
+	size_t suffix_len = strlen(text);
+	size_t new_len = str->length + suffix_len;
+	if (new_len < str->capacity) {
+		size_t j = 0;
+		for (size_t i = str->length; i < new_len; i++) {
+			str->data[i] = text[j++];
+		}
+		str->length = new_len;
+	}
+	else {
+		size_t new_cap = new_len * 2;
+		char* temp = (char*)realloc(str->data, new_cap);
+		if (!temp) {
+			return REALLOC_FAILURE;
+		}
+		str->data = temp;
+		str->length = new_len;
+		str->capacity = new_cap;
+		temp = NULL;
+	}
+	return OK;
+}
+
+STR_ERROR string_clear(String* str)
+{
+	str->data[0] = '\0';
+	str->length = 0;
+	str->capacity = DEFAULT_CAP;
+	return OK;
+}
+
+STR_ERROR string_slice_to(String* str, size_t to)
+{
+	if (to > str->length) return INVALID_SLICE;
+	str->data[to] = '\0';
+	str->length = to - 1;
+	return OK;
+}
+
+STR_ERROR string_slice_from(String* str, size_t from)
+{
+	if (from > str->length - 2) return INVALID_SLICE;
+	char temp[MAX_STATIC_LEN];
+	size_t new_len = str->length - from;
+	for (size_t i = from, j = 0; i < str->length; i++, j++) {
+		temp[j] = str->data[i];
+	}
+	memcpy(str->data, temp, new_len);
+	str->data[new_len] = '\0';
+	str->length = new_len;
+	str->capacity = new_len * 2;
+	return OK;
+}
+
+STR_ERROR string_slice(String* str, size_t from, size_t to)
+{
+	if (from > to || from > str->length - 2 || to > str->length) return INVALID_SLICE;
+	char temp[MAX_STATIC_LEN];
+	size_t new_len = str->length - from;
+	memcpy(temp, str->data, str->length);
+	for (size_t i = from, j = 0; i < to; i++, j++) {
+		str->data[j] = temp[i];
+	}
+	str->data[new_len] = '\0';
+	str->length = new_len;
+	str->capacity = new_len * 2;
+	return OK;
+}
+
+// strings_arena.c
